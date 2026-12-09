@@ -1,0 +1,81 @@
+{
+  "what": "synthetic Oracle's Elixir-layout file, loaded into an empty migrated schema, then reloaded",
+  "rift_analytics": "0.1.0",
+  "games": 10000,
+  "csv_rows": 120000,
+  "csv_mb": 45.2,
+  "generate_s": 2.79,
+  "repeats": 3,
+  "median": {
+    "read_s": 0.27,
+    "prepare_s": 0.86,
+    "load_s": 17.37,
+    "reload_s": 16.63
+  },
+  "end_to_end_s": 18.5,
+  "csv_rows_per_s": 6486,
+  "counts": {
+    "dim_league": 3,
+    "dim_patch": 10,
+    "dim_team": 18,
+    "dim_player": 108,
+    "dim_champion": 43,
+    "fact_game": 20000,
+    "fact_player_game": 100000
+  },
+  "database_mb": 72.3,
+  "runs": [
+    {
+      "read_s": 0.26,
+      "prepare_s": 0.86,
+      "load_s": 18.04,
+      "reload_s": 16.63,
+      "counts": {
+        "dim_league": 3,
+        "dim_patch": 10,
+        "dim_team": 18,
+        "dim_player": 108,
+        "dim_champion": 43,
+        "fact_game": 20000,
+        "fact_player_game": 100000
+      }
+    },
+    {
+      "read_s": 0.27,
+      "prepare_s": 0.86,
+      "load_s": 17.23,
+      "reload_s": 17.1,
+      "counts": {
+        "dim_league": 3,
+        "dim_patch": 10,
+        "dim_team": 18,
+        "dim_player": 108,
+        "dim_champion": 43,
+        "fact_game": 20000,
+        "fact_player_game": 100000
+      }
+    },
+    {
+      "read_s": 0.27,
+      "prepare_s": 0.88,
+      "load_s": 17.37,
+      "reload_s": 16.56,
+      "counts": {
+        "dim_league": 3,
+        "dim_patch": 10,
+        "dim_team": 18,
+        "dim_player": 108,
+        "dim_champion": 43,
+        "fact_game": 20000,
+        "fact_player_game": 100000
+      }
+    }
+  ],
+  "machine": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "processor": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "cpus": 16,
+    "python": "3.13.18",
+    "postgres": "17.7"
+  }
+}
