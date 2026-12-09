@@ -1,19 +1,20 @@
 # rift-analytics
 
 League of Legends pro-match analytics on [Oracle's Elixir](https://oracleselixir.com) data.
-So far it has a PostgreSQL star schema and an idempotent loader for the yearly match CSVs.
-SQL analytics, a 15-minute win-probability model and a GraphQL API come next (see
-[What's next](#whats-next)).
+So far it has a PostgreSQL star schema, an idempotent loader for the yearly match CSVs,
+and five SQL analyses with an exploration notebook. A 15-minute win-probability model and
+a GraphQL API come next (see [What's next](#whats-next)).
 
 [![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
 ![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 ![PostgreSQL 17](https://img.shields.io/badge/postgres-17-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-> **Status:** session 1 of 6 (the data layer). The real Oracle's Elixir files could not be
+> **Status:** session 2 of 6 (the data layer, then SQL analytics). The real Oracle's Elixir files could not be
 > downloaded while this was built: Google Drive answered "Quota exceeded" for every year
 > tried. The numbers below come from a synthetic file in the same layout and from a 36-game
-> extract of the real 2024 file. They describe the loader, not League of Legends.
+> extract of the real 2024 file. They describe the code, not League of Legends: the
+notebook's charts and the query outputs below are synthetic too.
 
 ## Results
 
@@ -28,7 +29,7 @@ All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
 | The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
-| Tests | 74, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 82, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## The schema
 
@@ -100,6 +101,35 @@ erDiagram
 The tables are SQLAlchemy Core tables in
 [`src/rift_analytics/schema.py`](src/rift_analytics/schema.py). The Alembic migration in
 `src/rift_analytics/migrations/` creates them, and a test checks the two agree.
+
+## SQL analytics
+
+Five queries in [`src/rift_analytics/sql/`](src/rift_analytics/sql/), each a plain `.sql`
+file with its reasoning in comments, so it reads and runs on its own in `psql`.
+`rift-analytics query <name>` prints one (`--csv out.csv` writes all rows), and each has a
+test that recounts its output from the raw CSV in plain pandas.
+
+| Query | What it answers | SQL it shows |
+|---|---|---|
+| [`champion_patch`](src/rift_analytics/sql/champion_patch.sql) | pick, ban and win rate and presence of each champion on each patch, ranked | CTEs, a `FULL JOIN`, bans unpivoted with `CROSS JOIN LATERAL (VALUES ...)`, `RANK() OVER (PARTITION BY patch)` |
+| [`side_win_rates`](src/rift_analytics/sql/side_win_rates.sql) | blue-side win rate per league and overall, with a 95% Wilson interval | `GROUPING SETS`, `GROUPING()`, a `LATERAL` computed column |
+| [`team_early_game`](src/rift_analytics/sql/team_early_game.sql) | each team's gold lead at 10 and 15, how often it's ahead, its win rate ahead and behind | `FILTER (WHERE ...)` aggregates, `HAVING`, `PERCENT_RANK()` |
+| [`comebacks`](src/rift_analytics/sql/comebacks.sql) | games won from 1,500+ gold down at 15, each league's comeback rate, ranked by deficit | window `COUNT`/`AVG` over a partition, `ROW_NUMBER()` |
+| [`gold_lead_win_rate`](src/rift_analytics/sql/gold_lead_win_rate.sql) | win rate by 15-minute gold difference in 1,000-gold buckets | bucketing with `floor`, clamped open-ended outer buckets |
+
+```text
+$ uv run rift-analytics query side_win_rates     # on the 2,000-game synthetic file
+     league  games  blue_wins  blue_win_rate  ci95_low  ci95_high
+  FXL North    667        358         0.5367    0.4988     0.5743
+  FXL South    667        338         0.5067    0.4689     0.5445
+    FXL Cup    666        349         0.5240    0.4861     0.5617
+All leagues   2000       1045         0.5225    0.5006     0.5443
+```
+
+[`notebooks/eda.ipynb`](notebooks/eda.ipynb) runs all five and charts four of them (side
+intervals, win rate by gold lead, champion presence, team lead against win rate). Its saved
+outputs come from that synthetic file and say so in their first cell, which checks what is
+loaded; `make notebook` re-runs it on whatever the database holds.
 
 ## Quickstart
 
@@ -206,13 +236,13 @@ games generated by `rift-analytics fixture --games 24`.
 ## How this was built
 
 [Claude Code](https://claude.com/claude-code), Anthropic's coding agent running Claude Opus,
-wrote this repository from a written plan (not in the repository). Session S13, the data
-layer, ran on 2026-12-09 in a Claude Code session started by hand in the evening, at the
-repository owner's request. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
+wrote this repository from a written plan (not in the repository). Sessions S13 (the data
+layer) and S14 (SQL analytics) ran on 2026-12-09 in one Claude Code session started by hand
+in the evening, at the repository owner's request. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
 and was made under the owner's git identity.
 
-**What Claude wrote:** the code, the tests, the synthetic fixture and its generator, the
-migration, the CI workflow, `compose.yaml`, the Dockerfile and this README.
+**What Claude wrote:** the code, the tests, the SQL, the notebook, the synthetic fixture
+and its generator, the migration, the CI workflow, `compose.yaml`, the Dockerfile and this README.
 
 **What checked it:** a fresh Opus reviewer read the finished code and found 14 issues
 (1 high: one team row without a `gameid` made the whole file fail). A second fresh
@@ -229,8 +259,7 @@ refused, see the status note), and reading the loader's dropped-row counts on it
 
 ## What's next
 
-1. SQL analytics: champion pick, ban and win rates by patch, early-game gold profiles, side
-   win rates and comeback games, as commented queries in `sql/`.
+1. Load a real Oracle's Elixir year and re-run the notebook.
 2. A win-probability model from the 15-minute state, with a time-based split by patch and
    a calibration plot. The 2024+ files have gold, XP, CS and kills at 15 minutes but not
    dragons, heralds or towers at 15, so the model can only use the former.
