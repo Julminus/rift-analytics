@@ -3289,7 +3289,7 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'model'", specifier = ">=1.6" },
     { name = "sqlalchemy", specifier = ">=2.0.36" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'api'", specifier = ">=2.0.36" },
-    { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.32" },
+    { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.36" },
 ]
 provides-extras = ["model", "api"]
 

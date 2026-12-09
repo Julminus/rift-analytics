@@ -82,9 +82,13 @@ def test_health_without_model_or_database(setup: dict[str, Any], tmp_path: Path)
         assert "run `rift-analytics train`" in error
     bad = "postgresql+psycopg://nobody:x@127.0.0.1:1/none?connect_timeout=2"
     with TestClient(create_app(bad, setup["model"])) as c:
-        health = c.get("/health").json()
-        assert health["status"] == "degraded"
-        assert health["database"].startswith("error: ")
+        r = c.get("/health")
+        assert r.status_code == 503
+        assert r.json()["status"] == "degraded"
+        assert r.json()["database"].startswith("error: ")
+        # A database error reaches the client without SQL, host, port or user name.
+        message = gql_error(c, "{ games(first: 1) { nodes { id } } }")
+        assert message == "internal error"
 
 
 def test_games_paginate_newest_first_without_gaps(
@@ -113,6 +117,12 @@ def test_games_paginate_newest_first_without_gaps(
         ("first: 101", "first must be between 1 and 100"),
         ('after: "nonsense"', "invalid cursor"),
         (f'after: "{base64.urlsafe_b64encode(b"key:3").decode()}"', "invalid cursor"),
+        (
+            f'after: "{base64.urlsafe_b64encode(b"offset:100000000000000000000").decode()}"',
+            "invalid cursor",
+        ),
+        (f'after: "{base64.urlsafe_b64encode("offset:²".encode()).decode()}"', "invalid cursor"),
+        ("first: null", "non-null type 'Int!'"),
     ],
 )
 def test_bad_page_arguments(client: TestClient, args: str, message: str) -> None:
@@ -253,3 +263,107 @@ def test_games_filters(client: TestClient, setup: dict[str, Any]) -> None:
     assert {(g["league"], g["patch"]) for g in games} == {("FXL South", "14.03")}
     expected = scalar(setup, "select count(distinct gameid) from fact_game join dim_league using (league_key) join dim_patch using (patch_key) where league_name = 'FXL South' and patch = '14.03'")  # fmt: skip
     assert len(games) == expected
+
+
+def statements_for(client: TestClient, query: str, **variables: Any) -> int:
+    seen: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        seen.append(statement)
+
+    sync_engine = client.app.state.engine.sync_engine  # type: ignore[attr-defined]
+    event.listen(sync_engine, "before_cursor_execute", count)
+    try:
+        gql(client, query, **variables)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", count)
+    return len([s for s in seen if s.lstrip().lower().startswith("select")])
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "query($n: Int!) { teams(first: $n) { nodes { games(first: 5) { nodes { side won game { id } } } } } }",
+        "query($n: Int!) { players(first: $n) { nodes { games(first: 5) { nodes { kills champion { name } game { id } } } } } }",
+    ],
+)
+def test_a_team_or_players_games_are_batched(client: TestClient, query: str) -> None:
+    assert statements_for(client, query, n=2) == statements_for(client, query, n=30)
+
+
+def test_team_games_pages_match_the_database(client: TestClient, setup: dict[str, Any]) -> None:
+    team_id = scalar(setup, "select team_id from dim_team order by team_key limit 1")
+    expected = [
+        r[0]
+        for r in setup["engine"]
+        .connect()
+        .execute(
+            text(
+                f"select gameid from fact_game join dim_team using (team_key) where team_id = '{team_id}' order by game_date desc, gameid"
+            )
+        )
+        .all()
+    ]
+    seen: list[str] = []
+    after = None
+    while True:
+        page = gql(
+            client,
+            "query($id: ID!, $after: String) { team(id: $id) { games(first: 7, after: $after) { nodes { game { id } } pageInfo { hasNextPage endCursor } } } }",
+            id=team_id,
+            after=after,
+        )["team"]["games"]
+        seen += [n["game"]["id"] for n in page["nodes"]]
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        after = page["pageInfo"]["endCursor"]
+    assert seen == expected
+    # Two windows in one request (different `first`) are each right.
+    two = gql(
+        client,
+        "query($id: ID!) { team(id: $id) { a: games(first: 2) { nodes { game { id } } } b: games(first: 4) { nodes { game { id } } } } }",
+        id=team_id,
+    )["team"]
+    assert [n["game"]["id"] for n in two["a"]["nodes"]] == expected[:2]
+    assert [n["game"]["id"] for n in two["b"]["nodes"]] == expected[:4]
+
+
+def test_a_query_too_large_is_refused_before_it_runs(client: TestClient) -> None:
+    huge = "{ teams(first: 100) { nodes { games(first: 100) { nodes { players { player { games(first: 100) { nodes { kills } } } } } } } } }"
+    body = client.post("/graphql", json={"query": huge}).json()
+    assert "query too large" in str(body["errors"])
+    # Normal queries fit easily.
+    gql(
+        client,
+        "{ games(first: 100) { nodes { blue { players { champion { name } } } red { players { champion { name } } } } } }",
+    )
+
+
+def test_internal_errors_hide_the_sql(client: TestClient) -> None:
+    # Postgres rejects a NUL in text: a database error, whose message names the SQL.
+    message = gql_error(client, "query($id: ID!) { team(id: $id) { id } }", id="a\x00b")
+    assert message == "internal error"
+
+
+def test_a_game_without_a_result_has_no_winner(client: TestClient, setup: dict[str, Any]) -> None:
+    gameid = scalar(setup, "select min(gameid) from fact_game")
+    with setup["engine"].connect() as conn:
+        before = conn.execute(
+            text(f"select side, result from fact_game where gameid = '{gameid}'")
+        ).all()
+    with setup["engine"].begin() as conn:
+        conn.execute(text(f"update fact_game set result = null where gameid = '{gameid}'"))
+    try:
+        g = gql(
+            client,
+            "query($id: ID!) { game(id: $id) { winner { id } blue { won } red { won } } }",
+            id=gameid,
+        )["game"]
+        assert g == {"winner": None, "blue": {"won": None}, "red": {"won": None}}
+    finally:
+        with setup["engine"].begin() as conn:  # put it back for the other tests
+            for side, result in before:
+                conn.execute(
+                    text("update fact_game set result = :r where gameid = :g and side = :s"),
+                    {"r": result, "g": gameid, "s": side},
+                )

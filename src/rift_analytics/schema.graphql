@@ -2,23 +2,24 @@
 League of Legends pro matches from Oracle's Elixir, and a 15-minute win-probability model.
 
 Lists are paginated with cursors: ask for `first` items (at most 100), then pass the
-`endCursor` of `pageInfo` as `after` for the next page.
+`endCursor` of `pageInfo` as `after` for the next page. One request may read at most
+10,000 rows in all; a larger query is refused with "query too large".
 """
 type Query {
   "Teams by name, optionally only those that played in a league."
-  teams(first: Int = 20, after: String, league: String): TeamConnection!
+  teams(first: Int! = 20, after: String, league: String): TeamConnection!
   "A team by its Oracle's Elixir id (or `name:<team name>` for teams without one)."
   team(id: ID!): Team
   "Players by name; `search` matches any part of the name, ignoring case."
-  players(first: Int = 20, after: String, search: String): PlayerConnection!
+  players(first: Int! = 20, after: String, search: String): PlayerConnection!
   player(id: ID!): Player
   "Games, newest first."
-  games(first: Int = 20, after: String, league: String, patch: String): GameConnection!
+  games(first: Int! = 20, after: String, league: String, patch: String): GameConnection!
   game(id: ID!): Game
   "Every patch with at least one game, oldest first."
   patches: [Patch!]!
   "Pick, ban and win rates on one patch, by presence (picked or banned), highest first."
-  championMeta(patch: String!, first: Int = 20, after: String): ChampionStatConnection!
+  championMeta(patch: String!, first: Int! = 20, after: String): ChampionStatConnection!
   "P(this side wins) from its differences against the opponent at 15 minutes."
   predictWinProbability(input: WinProbabilityInput!): WinProbability!
 }
@@ -40,7 +41,7 @@ type Team {
   name: String!
   lastSeen: DateTime!
   record: Record!
-  games(first: Int = 20, after: String): TeamGameConnection!
+  games(first: Int! = 20, after: String): TeamGameConnection!
 }
 
 type Record {
@@ -52,7 +53,7 @@ type Record {
 type Player {
   id: ID!
   name: String!
-  games(first: Int = 20, after: String): PlayerGameConnection!
+  games(first: Int! = 20, after: String): PlayerGameConnection!
 }
 
 type Champion {
@@ -73,7 +74,8 @@ type Game {
   lengthSeconds: Int
   blue: TeamGame!
   red: TeamGame!
-  winner: Team!
+  "Null when the source has no result for either side."
+  winner: Team
 }
 
 "One team in one game."
@@ -82,7 +84,7 @@ type TeamGame {
   team: Team!
   opponent: Team!
   side: Side!
-  won: Boolean!
+  won: Boolean
   kills: Int
   deaths: Int
   towers: Int
@@ -103,7 +105,7 @@ type PlayerGame {
   participantId: Int!
   position: String!
   champion: Champion!
-  won: Boolean!
+  won: Boolean
   kills: Int
   deaths: Int
   assists: Int
