@@ -23,10 +23,12 @@ the game at 15 minutes.
 
 - One row per game with timeline data (`data_completeness = 'complete'` and every feature
   present), from `fact_game` (`model.GAMES_SQL`).
-- **Split by time, never at random:** patches are ordered by their first game, and the
-  patches that started last and hold at least 20% of the games are the test set. A patch is
-  never split between train and test. Ordering by first game places a patch whatever its
-  name looks like (`14.10`, `25.S1.1`). Because whole patches are held out, the test share
+- **Split by time, never at random:** patches are ordered by the median date of their
+  games, and the latest patches that hold at least 20% of the games are the test set. A
+  patch is never split between train and test. Ordering by date places a patch whatever
+  its name looks like (`14.10`, `25.S1.1`), and the median keeps one mis-dated game from
+  moving a whole patch. Training needs games from at least 3 patches (test, validation and
+  training). Because whole patches are held out, the test share
   can be well over 20% (on the synthetic file: 534 of 1,803 games, 29.6%, the three newest
   of ten patches). Games without a patch can't be placed in time and are left out (counted
   in the output as `games_without_patch`).
@@ -76,6 +78,10 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   knew the teams would be better at predicting and worse at answering that.
 - **Leagues mixed.** One model across all leagues; a lead may be worth more in some leagues
   than others.
+- **Patches overlap in time.** Leagues don't all move to a new patch on the same day, so
+  an older patch can still be played after a newer one has started, and a few training
+  games can be later than the first test game. The split keeps whole patches apart, not
+  whole dates.
 - **Patch drift.** A model trained on older patches is scored on newer ones on purpose, but
   it is not re-trained as the game changes.
 - **Not for betting.** It is a description of past games, with no claim about future ones.

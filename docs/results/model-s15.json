@@ -180,7 +180,7 @@
   },
   "chosen": "logistic_regression",
   "mlflow_run_ids": {
-    "logistic_regression": "ba79869d15b94c3096b78f7938a9f16a",
-    "lightgbm": "7f4e92d8a9214678b31b22283e7e0d26"
+    "logistic_regression": "3514c3d181a94abda172956b99c06756",
+    "lightgbm": "2285cce34e99494080e99a5d5180a91d"
   }
 }
