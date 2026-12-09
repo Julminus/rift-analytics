@@ -132,3 +132,20 @@ def test_a_failed_load_leaves_nothing_behind(pg: Engine, sample: pd.DataFrame) -
     with pytest.raises(Exception, match="ck_fact_player_game_position"):
         etl.load(pg, prepared)
     assert count(pg, "fact_game") == count(pg, "dim_team") == 0
+
+
+def test_a_game_that_turns_invalid_is_removed(pg: Engine, sample: pd.DataFrame) -> None:
+    etl.load(pg, etl.prepare(sample))
+    first = sample["gameid"].iloc[0]
+    broken = sample.assign(league=sample["league"].mask(sample["gameid"] == first, pd.NA))
+    result = etl.load(pg, etl.prepare(broken))
+    assert result.dropped_games == {"no league": 1}
+    assert rows(pg, f"select count(*) from fact_game where gameid = '{first}'") == [(0,)]
+    assert count(pg, "fact_game") == 46
+
+
+def test_a_team_row_without_gameid_still_loads_the_rest(pg: Engine, sample: pd.DataFrame) -> None:
+    df = sample.copy()
+    df.loc[5, "gameid"] = pd.NA
+    result = etl.load(pg, etl.prepare(df))
+    assert (result.games, result.player_rows) == (23, 230)

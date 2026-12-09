@@ -21,7 +21,8 @@ def first_game(df: pd.DataFrame) -> pd.Series:
 def test_fixture_loads_whole(sample: pd.DataFrame) -> None:
     p = etl.prepare(sample)
     assert (p.rows_read, len(p.games), len(p.players)) == (288, 48, 240)
-    assert p.dropped_games == p.dropped_player_rows == {}
+    assert p.dropped_games == p.dropped_rows == {}
+    assert p.games_without_10_players == 0
     assert p.missing_columns == []
     assert p.games["gameid"].nunique() == 24
     assert set(p.games["opponent_team_id"]) <= set(p.games["team_id"])
@@ -142,10 +143,10 @@ def test_bad_player_rows_are_dropped_and_counted(sample: pd.DataFrame) -> None:
     df.loc[3, "side"] = "Purple"
     dup = df.iloc[[6]].assign(kills=99)  # the same participant twice: the last row wins
     p = etl.prepare(pd.concat([df, dup], ignore_index=True))
-    assert p.dropped_player_rows == {
+    assert p.dropped_rows == {
         "position not top/jng/mid/bot/sup": 1,
         "no champion": 1,
-        "participantid not 1-10": 1,
+        "participantid not a whole number 1-10": 1,
         "side not Blue or Red": 1,
         "duplicate gameid + participantid (kept the last)": 1,
     }
@@ -180,3 +181,76 @@ def test_a_bigger_synthetic_file_round_trips(tmp_path: Path) -> None:
     write_csv(path, 300, seed=9)
     p = etl.prepare(etl.read_csv(path))
     assert (len(p.games), len(p.players)) == (600, 3000)
+
+
+def test_a_team_row_without_gameid_drops_that_row_not_the_file(sample: pd.DataFrame) -> None:
+    df = sample.copy()
+    df.loc[5, "gameid"] = pd.NA  # game 1's blue team row
+    p = etl.prepare(df)
+    assert p.dropped_rows == {"no gameid": 1}
+    assert p.dropped_games == {"not one Blue and one Red team row": 1}
+    assert p.dropped_game_ids == [sample.loc[0, "gameid"]]
+    assert p.games["gameid"].notna().all()
+
+
+def test_player_rows_without_a_loadable_game_are_counted(sample: pd.DataFrame) -> None:
+    g = first_game(sample)
+    p = etl.prepare(sample[~(g & sample["position"].eq("team"))])
+    assert p.dropped_rows == {"player row of a game with no team rows": 10}
+    assert p.dropped_games == {}
+
+
+def test_a_player_row_without_position_is_counted(sample: pd.DataFrame) -> None:
+    df = sample.copy()
+    df.loc[0, "position"] = pd.NA
+    p = etl.prepare(df)
+    assert p.dropped_rows == {"position not top/jng/mid/bot/sup": 1}
+    assert p.games_without_10_players == 1
+
+
+def test_a_game_repeated_in_full_loads_once(sample: pd.DataFrame) -> None:
+    g = first_game(sample)
+    p = etl.prepare(pd.concat([sample, sample[g]], ignore_index=True))
+    assert p.dropped_rows == {"duplicate gameid + participantid (kept the last)": 12}
+    assert p.dropped_games == {}
+    assert (len(p.games), len(p.players)) == (48, 240)
+
+
+def test_placeholder_names_are_no_names(sample: pd.DataFrame) -> None:
+    df = sample.copy()
+    df.loc[[0, 12], "playerid"] = pd.NA  # two different players, both "unknown player"
+    df.loc[[0, 12], "playername"] = "unknown player"
+    p = etl.prepare(df)
+    assert p.players.loc[[0, 12], "player_id"].isna().all()
+    assert not p.player_dim["player_id"].str.contains("unknown").any()
+
+
+def test_non_whole_numbers(sample: pd.DataFrame) -> None:
+    df = sample.copy()
+    df.loc[0, "participantid"] = "1.5"
+    df["gamelength"] = df["gamelength"].astype(float) + 0.5
+    p = etl.prepare(df)
+    assert p.dropped_rows == {"participantid not a whole number 1-10": 1}
+    frame = etl._game_frame(p.games, {k: {} for k in ("team", "league", "patch", "champion")})
+    assert frame["game_length_s"].dtype == "Int64"
+
+
+def test_a_name_missing_on_the_latest_game_keeps_the_earlier_one(sample: pd.DataFrame) -> None:
+    team = sample.loc[0, "teamid"]
+    rows = sample["teamid"] == team
+    latest = sample.loc[rows, "date"].max()
+    df = sample.assign(teamname=sample["teamname"].mask(rows & (sample["date"] == latest), pd.NA))
+    p = etl.prepare(df)
+    row = p.teams.set_index("team_id").loc[team]
+    assert row["team_name"] == sample.loc[0, "teamname"]
+    assert row["last_seen"] == pd.Timestamp(latest)
+
+
+def test_names_like_na_are_names(tmp_path: Path) -> None:
+    df = pd.read_csv(FIXTURE, dtype=str, keep_default_na=False)
+    df.loc[0, "playername"] = "NA"
+    df.loc[0, "playerid"] = ""
+    path = tmp_path / "na.csv"
+    df.to_csv(path, index=False)
+    p = etl.prepare(etl.read_csv(path))
+    assert p.players.loc[0, "player_id"] == "name:NA"
