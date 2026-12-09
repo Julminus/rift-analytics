@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict
@@ -58,14 +59,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             try:
                 import uvicorn
 
-                from rift_analytics.api import create_app
+                import rift_analytics.api  # noqa: F401 (fail here if the extra is missing)
             except ImportError as exc:
                 print(f"error: {exc} (serve needs the [api] extra: `uv sync`)", file=sys.stderr)
                 return 1
-            app = create_app(args.database_url, args.model)
-            # psycopg's async mode needs a selector loop; uvicorn picks Proactor on Windows.
-            loop = "asyncio:SelectorEventLoop"
-            uvicorn.run(app, host=args.host, port=args.port, loop=loop)
+            # Each worker process builds its own app, from the environment.
+            if args.database_url:
+                os.environ["RIFT_DATABASE_URL"] = args.database_url
+            if args.model:
+                os.environ["RIFT_MODEL_PATH"] = str(args.model)
+            uvicorn.run(
+                "rift_analytics.api:create_app",
+                factory=True,
+                host=args.host,
+                port=args.port,
+                workers=args.workers,
+                # psycopg's async mode needs a selector loop; uvicorn picks Proactor on Windows.
+                loop="asyncio:SelectorEventLoop",
+            )
         elif args.command == "query":
             df = analytics.run(db.engine(args.database_url), args.name)
             if args.csv:
@@ -120,6 +131,7 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("serve", help="run the GraphQL API (needs [api]); /graphql and /health")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--workers", type=int, default=1, help="processes (default 1)")
     p.add_argument("--model", type=Path, help="default: $RIFT_MODEL_PATH, else models/win15.joblib")
     p.add_argument("--database-url", help=url_help)
 

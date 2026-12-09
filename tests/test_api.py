@@ -243,10 +243,21 @@ def test_serve_command(monkeypatch: pytest.MonkeyPatch, setup: dict[str, Any]) -
     import uvicorn
 
     calls: list[dict[str, Any]] = []
+    for var in ("RIFT_DATABASE_URL", "RIFT_MODEL_PATH"):  # restored after the test
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw}))
     assert cli.main(["serve", "--port", "8123", "--model", str(setup["model"]), "--database-url", setup["url"]]) == 0  # fmt: skip
     assert calls[0]["port"] == 8123
     assert calls[0]["host"] == "127.0.0.1"
+    # An import string and a factory, so --workers can start the app in each process.
+    assert (calls[0]["app"], calls[0]["factory"], calls[0]["workers"]) == (
+        "rift_analytics.api:create_app",
+        True,
+        1,
+    )
+    import os
+
+    assert os.environ["RIFT_MODEL_PATH"] == str(setup["model"])
     # psycopg's async mode needs a selector loop; uvicorn would pick Proactor on Windows.
     assert calls[0]["loop"] == "asyncio:SelectorEventLoop"
 
