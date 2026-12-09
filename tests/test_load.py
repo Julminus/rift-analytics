@@ -149,3 +149,27 @@ def test_a_team_row_without_gameid_still_loads_the_rest(pg: Engine, sample: pd.D
     df.loc[5, "gameid"] = pd.NA
     result = etl.load(pg, etl.prepare(df))
     assert (result.games, result.player_rows) == (23, 230)
+
+
+def test_a_file_without_the_name_keeps_the_stored_one(pg: Engine, sample: pd.DataFrame) -> None:
+    etl.load(pg, etl.prepare(sample))
+    team = sample.loc[0, "teamid"]
+    name = sample.loc[0, "teamname"]
+    later = sample.assign(
+        teamname=sample["teamname"].mask(sample["teamid"] == team, pd.NA),
+        date="2030-01-01 00:00:00",
+    )
+    etl.load(pg, etl.prepare(later))
+    assert rows(pg, f"select team_name, last_seen from dim_team where team_id = '{team}'") == [
+        (name, pd.Timestamp("2030-01-01").to_pydatetime())
+    ]
+
+
+def test_a_game_that_lost_its_team_rows_is_removed(pg: Engine, sample: pd.DataFrame) -> None:
+    etl.load(pg, etl.prepare(sample))
+    first = sample["gameid"].iloc[0]
+    result = etl.load(
+        pg, etl.prepare(sample[~((sample["gameid"] == first) & (sample["position"] == "team"))])
+    )
+    assert result.dropped_rows == {"player row of a game with no team rows": 10}
+    assert rows(pg, f"select count(*) from fact_player_game where gameid = '{first}'") == [(0,)]

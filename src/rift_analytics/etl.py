@@ -25,7 +25,7 @@ from typing import Any, cast
 import pandas as pd
 import psycopg
 from psycopg import sql
-from sqlalchemy import Boolean, Connection, Engine, Integer, Table, select
+from sqlalchemy import Boolean, Connection, Engine, Integer, Table, case, select
 from sqlalchemy.dialects.postgresql import insert
 
 from rift_analytics.fixture import POSITIONS
@@ -50,9 +50,10 @@ REQUIRED = (
 OPTIONAL_TEXT = ("url", "split", "patch", "ban1", "ban2", "ban3", "ban4", "ban5")
 OPTIONAL_NUMBER = ("year", "playoffs", "game", "gamelength")
 TEXT_COLUMNS = (*REQUIRED, *OPTIONAL_TEXT)
-# Oracle's Elixir writes these where it doesn't know the name: treated as no name, so
-# unknown players don't merge into one "unknown player".
-PLACEHOLDER_NAMES = {"playername": "unknown player", "teamname": "unknown team"}
+# Oracle's Elixir writes this where it doesn't know the player: treated as no name, so
+# unknown players don't merge into one. ("unknown team" stays a name: as no name it
+# would drop the whole game, and a game is worth more than one team's stats.)
+UNKNOWN_PLAYER = "unknown player"
 DELETE_CHUNK = 5_000
 OTHER_SIDE = {"Blue": "Red", "Red": "Blue"}
 
@@ -122,8 +123,8 @@ def prepare(df: pd.DataFrame) -> Prepared:
         df[c] = pd.NA
     for c in TEXT_COLUMNS:
         df[c] = df[c].astype("string").str.strip().replace("", pd.NA)
-    for c, placeholder in PLACEHOLDER_NAMES.items():
-        df[c] = df[c].mask(df[c].str.casefold().eq(placeholder).fillna(False))
+    unknown = df["playername"].str.casefold().eq(UNKNOWN_PLAYER).fillna(False)
+    df["playername"] = df["playername"].mask(unknown)
     df["position"] = df["position"].str.lower()
     df["date"] = pd.to_datetime(df["date"], format="%Y-%m-%d %H:%M:%S", errors="coerce")
     df["participantid"] = pd.to_numeric(df["participantid"], errors="coerce")
@@ -138,7 +139,8 @@ def prepare(df: pd.DataFrame) -> Prepared:
     df = drop_rows("no gameid", df["gameid"].isna())
     df = drop_rows(
         "duplicate gameid + participantid (kept the last)",
-        df.duplicated(["gameid", "participantid"], keep="last"),
+        # Rows without a participantid aren't duplicates of each other.
+        df.duplicated(["gameid", "participantid"], keep="last") & df["participantid"].notna(),
     )
     is_team = df["position"].eq("team").fillna(False)
     teams = df[is_team].copy()
@@ -148,7 +150,7 @@ def prepare(df: pd.DataFrame) -> Prepared:
     bad_ids: set[str] = set().union(*bad.values())
     games = teams[~teams["gameid"].isin(bad_ids)].copy()
     if games.empty:
-        why = dropped_games or dropped_rows or "none"
+        why = {**dropped_games, **dropped_rows} or "none"
         raise LoadError(f"no loadable game in {rows_read} rows (dropped: {why})")
     team_of = games.set_index(["gameid", "side"])["team_id"]
 
@@ -161,6 +163,7 @@ def prepare(df: pd.DataFrame) -> Prepared:
     orphans = ~in_games & ~others["gameid"].isin(bad_ids)
     if orphans.any():
         dropped_rows["player row of a game with no team rows"] = int(orphans.sum())
+        bad_ids |= set(others.loc[orphans, "gameid"])  # so a reload deletes their old rows
     players = _valid_players(others[in_games], dropped_rows)
     # A player's team is the team row's team on that side, so it always matches fact_game.
     players["team_id"] = team_on(players["gameid"], players["side"])
@@ -230,7 +233,8 @@ def _valid_players(rows: pd.DataFrame, dropped: dict[str, int]) -> pd.DataFrame:
 
 def _latest(rows: pd.DataFrame, key: str, name_col: str, out_name: str) -> pd.DataFrame:
     """One row per natural key: its latest non-missing name and its latest game date
-    (rows are sorted by date). A key that never has a name is named after itself."""
+    (rows are sorted by date). A key with no name in this file is named after itself;
+    _upsert_latest then keeps a name already stored."""
     rows = rows.dropna(subset=[key])
     names = rows.dropna(subset=[name_col]).groupby(key)[name_col].last()
     seen = rows.groupby(key)["date"].max()
@@ -304,7 +308,14 @@ def _upsert_latest(conn: Connection, table: Table, key: str, name: str, df: pd.D
     conn.execute(
         stmt.on_conflict_do_update(
             index_elements=[key],
-            set_={name: stmt.excluded[name], "last_seen": stmt.excluded["last_seen"]},
+            set_={
+                # The key as its name means this file had none: keep the stored one.
+                name: case(
+                    (stmt.excluded[name] == stmt.excluded[key], table.c[name]),
+                    else_=stmt.excluded[name],
+                ),
+                "last_seen": stmt.excluded["last_seen"],
+            },
             where=stmt.excluded["last_seen"] >= table.c.last_seen,
         ),
         _records(df),

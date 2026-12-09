@@ -254,3 +254,32 @@ def test_names_like_na_are_names(tmp_path: Path) -> None:
     df.to_csv(path, index=False)
     p = etl.prepare(etl.read_csv(path))
     assert p.players.loc[0, "player_id"] == "name:NA"
+
+
+def test_rows_without_participantid_are_not_duplicates(sample: pd.DataFrame) -> None:
+    # Team rows without their 100/200 must not collapse into one "duplicate".
+    df = sample.assign(
+        participantid=sample["participantid"].mask(sample["position"] == "team", pd.NA)
+    )
+    p = etl.prepare(df)
+    assert (p.dropped_games, p.dropped_rows) == ({}, {})
+    assert len(p.games) == 48
+
+
+def test_unknown_team_keeps_its_game(sample: pd.DataFrame) -> None:
+    g = first_game(sample) & (sample["side"] == "Blue")
+    p = etl.prepare(
+        sample.assign(
+            teamid=sample["teamid"].mask(g, pd.NA),
+            teamname=sample["teamname"].mask(g, "unknown team"),
+        )
+    )
+    assert p.dropped_games == {}
+    assert "name:unknown team" in set(p.teams["team_id"])
+
+
+def test_no_loadable_game_names_rows_and_games(sample: pd.DataFrame) -> None:
+    df = sample.assign(league=pd.NA)
+    df.loc[0, "gameid"] = pd.NA
+    with pytest.raises(etl.LoadError, match=r"'no league': 24, 'no gameid': 1"):
+        etl.prepare(df)
