@@ -3,7 +3,8 @@ League of Legends pro matches from Oracle's Elixir, and a 15-minute win-probabil
 
 Lists are paginated with cursors: ask for `first` items (at most 100), then pass the
 `endCursor` of `pageInfo` as `after` for the next page. One request may read at most
-10,000 rows in all; a larger query is refused with "query too large".
+20,000 rows in all; the part of a query that would cross that is refused with "query too
+large".
 """
 type Query {
   "Teams by name, optionally only those that played in a league."

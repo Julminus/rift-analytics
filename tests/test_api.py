@@ -328,10 +328,18 @@ def test_team_games_pages_match_the_database(client: TestClient, setup: dict[str
     assert [n["game"]["id"] for n in two["b"]["nodes"]] == expected[:4]
 
 
-def test_a_query_too_large_is_refused_before_it_runs(client: TestClient) -> None:
+def test_the_part_that_crosses_the_budget_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rift_analytics import api
+
+    # 300 games can't fill 20,000 rows (repeated keys come from the loaders' cache), so the
+    # test lowers the budget below what this query costs here (about 16,000 rows).
+    monkeypatch.setattr(api, "MAX_ROWS", 5_000)
     huge = "{ teams(first: 100) { nodes { games(first: 100) { nodes { players { player { games(first: 100) { nodes { kills } } } } } } } } }"
     body = client.post("/graphql", json={"query": huge}).json()
     assert "query too large" in str(body["errors"])
+    monkeypatch.undo()
     # Normal queries fit easily.
     gql(
         client,
@@ -367,3 +375,21 @@ def test_a_game_without_a_result_has_no_winner(client: TestClient, setup: dict[s
                     text("update fact_game set result = :r where gameid = :g and side = :s"),
                     {"r": result, "g": gameid, "s": side},
                 )
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        'championMeta(patch: "14.05", first: 1) { nodes { presence } }',
+        "patches { patch }",
+    ],
+)
+def test_aliases_count_against_the_budget(client: TestClient, field: str) -> None:
+    # Each alias runs its own aggregate (charged 100 rows); 250 of them must be refused.
+    many = "{ " + " ".join(f"a{i}: {field}" for i in range(250)) + " }"
+    body = client.post("/graphql", json={"query": many}).json()
+    assert "query too large" in str(body["errors"])
+
+
+def test_a_hundred_teams_with_a_hundred_games_fit(client: TestClient) -> None:
+    gql(client, "{ teams(first: 100) { nodes { games(first: 100) { nodes { won } } } } }")

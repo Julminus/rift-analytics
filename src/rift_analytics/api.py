@@ -5,8 +5,10 @@
   player (the N+1 problem); a team's or player's own games are batched the same way.
   `tests/test_api.py` counts them.
 - Every request has a budget of rows it may read (MAX_ROWS), charged before each query from
-  its keys and page size, so one deeply nested or aliased query can't read the database
-  whole: it is refused with "query too large" before the expensive query runs.
+  its keys and page size (a fixed MAX_PAGE for the fields that aggregate), so one deeply
+  nested or aliased query can't read the database whole. The query that would cross the
+  budget is refused with "query too large" and doesn't run; parts of the request that ran
+  before it may still return data.
 - Errors from our own code (a bad cursor, a missing model, a query too large) reach the
   client as written; anything else (a database error) is logged and reported as "internal
   error", so SQL, parameters and connection details never leave the server.
@@ -61,7 +63,7 @@ from rift_analytics.schema import (
 )
 
 MAX_PAGE = 100
-MAX_ROWS = 10_000
+MAX_ROWS = 20_000  # teams(first: 100) { games(first: 100) } costs 10,201
 DEFAULT_MODEL = Path("models/win15.joblib")
 SIDES = EnumType("Side", {"BLUE": "Blue", "RED": "Red"})
 log = logging.getLogger(__name__)
@@ -71,7 +73,7 @@ log = logging.getLogger(__name__)
 class Budget:
     """The rows one request may still read; a query is charged before it runs."""
 
-    left: int = MAX_ROWS
+    left: int = field(default_factory=lambda: MAX_ROWS)
 
     def spend(self, rows: int) -> None:
         self.left -= rows
@@ -342,7 +344,8 @@ async def resolve_teams(
 
 @query.field("team")
 async def resolve_team(_: Any, info: Any, id: str) -> dict[str, Any] | None:
-    engine, _loaders = _ctx(info)
+    engine, loaders = _ctx(info)
+    loaders.budget.spend(1)
     async with engine.connect() as conn:
         row = (await conn.execute(select(dim_team).where(dim_team.c.team_id == id))).first()
     return _team(row._mapping) if row else None
@@ -363,7 +366,8 @@ async def resolve_players(
 
 @query.field("player")
 async def resolve_player(_: Any, info: Any, id: str) -> dict[str, Any] | None:
-    engine, _loaders = _ctx(info)
+    engine, loaders = _ctx(info)
+    loaders.budget.spend(1)
     async with engine.connect() as conn:
         row = (await conn.execute(select(dim_player).where(dim_player.c.player_id == id))).first()
     return _player(row._mapping) if row else None
@@ -405,7 +409,8 @@ async def resolve_game(_: Any, info: Any, id: str) -> dict[str, Any] | None:
 
 @query.field("patches")
 async def resolve_patches(_: Any, info: Any) -> list[dict[str, Any]]:
-    engine, _loaders = _ctx(info)
+    engine, loaders = _ctx(info)
+    loaders.budget.spend(MAX_PAGE)  # an aggregate over every game
     stmt = (
         select(dim_patch.c.patch, func.count(func.distinct(fact_game.c.gameid)))
         .join(fact_game, fact_game.c.patch_key == dim_patch.c.patch_key)
@@ -425,7 +430,7 @@ async def resolve_champion_meta(
 ) -> dict[str, Any]:
     engine, loaders = _ctx(info)
     start, n = _offset(after), _first(first)
-    loaders.budget.spend(n + 1)
+    loaders.budget.spend(MAX_PAGE)  # it computes every patch to return one
     # The same SQL the analyses run (src/rift_analytics/sql/champion_patch.sql), one patch of it.
     inner = analytics.sql("champion_patch").strip().rstrip(";")
     stmt = text(
@@ -575,7 +580,7 @@ def _format_error(error: GraphQLError, debug: bool = False) -> dict[str, Any]:
     original = error.original_error
     if original is None or isinstance(original, GraphQLError):
         return formatted
-    log.error("internal error in %s", error.path, exc_info=original)
+    log.error("internal error at %s: %r", error.path, original)
     return {k: v for k, v in formatted.items() if k != "extensions"} | {"message": "internal error"}
 
 
@@ -618,6 +623,7 @@ def create_app(database_url: str | None = None, model_path: Path | None = None) 
             pool_pre_ping=True,
             pool_size=10,
             max_overflow=10,
+            pool_timeout=5,  # wait at most 5 s for a free connection
             # Fail fast: a dead host doesn't hang /health, a runaway query stops at 10 s.
             connect_args={"connect_timeout": 5, "options": "-c statement_timeout=10000"},
         )
@@ -653,7 +659,15 @@ def create_app(database_url: str | None = None, model_path: Path | None = None) 
             "loaders": Loaders(engine),
         }
 
-    graphql = GraphQL(SCHEMA, context_value=context, error_formatter=_format_error)
+    # Ariadne logs every error with a traceback; a refused query can have thousands, so its
+    # logger is quiet and internal errors are logged once each by _format_error.
+    logging.getLogger("rift_analytics.ariadne").setLevel(logging.CRITICAL)
+    graphql = GraphQL(
+        SCHEMA,
+        context_value=context,
+        error_formatter=_format_error,
+        logger="rift_analytics.ariadne",
+    )
     # A route, not a mount: a mount answers /graphql with a redirect to /graphql/.
     app.add_route("/graphql", graphql.handle_request, methods=["GET", "POST"])
     return app
