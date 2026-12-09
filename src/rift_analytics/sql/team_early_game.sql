@@ -3,11 +3,15 @@
 -- 15-minute lead ranks among teams (percent_rank: 0 = lowest, 1 = highest).
 --
 -- Only games with timeline data (data_completeness = 'complete'); teams with fewer than 5
--- such games are left out. A gold difference of exactly 0 counts as neither ahead nor behind.
+-- such games are left out, and so is the 'unknown team' key, which pools unrelated teams.
+-- A gold difference of exactly 0 counts as neither ahead nor behind.
 with games as (
-    select team_key, result, golddiffat10, golddiffat15
-    from fact_game
-    where data_completeness = 'complete' and golddiffat15 is not null
+    select f.team_key, f.result, f.golddiffat10, f.golddiffat15
+    from fact_game as f
+    join dim_team as t using (team_key)
+    where f.data_completeness = 'complete'
+      and f.golddiffat15 is not null
+      and t.team_id <> 'name:unknown team'
 ),
 profile as (
     select

@@ -85,27 +85,38 @@ def test_gold_lead_win_rate(loaded: Engine, csv_rows: pd.DataFrame) -> None:
     assert got["team_games"].sum() == len(t)
 
 
-def test_team_early_game(loaded: Engine, csv_rows: pd.DataFrame) -> None:
-    got = analytics.run(loaded, "team_early_game").set_index("team_name")
-    t = teams(csv_rows)
+def check_team_early_game(got: pd.DataFrame, rows: pd.DataFrame) -> None:
+    """`got` is the query's output; `rows` the raw CSV rows."""
+    t = teams(rows)
     t = t[(t["datacompleteness"] == "complete") & t["golddiffat15"].notna()]
-    g = t.groupby("teamname")
-    counts = g.size()
+    t = t[t["teamid"].notna()]  # the fixture names every team
+    counts = t.groupby("teamid").size()
     keep = counts[counts >= 5].index
-    assert set(got.index) == set(keep)
+    names = t.drop_duplicates("teamid", keep="last").set_index("teamid")["teamname"]
+    got = got.set_index("team_name")
+    assert set(got.index) == set(names[keep])
     for team in keep:
-        rows = t[t["teamname"] == team]
-        row = got.loc[team]
-        assert row["games"] == len(rows)
-        assert float(row["avg_gold_diff_15"]) == round(rows["golddiffat15"].mean())
-        assert float(row["ahead_at_15_rate"]) == pytest.approx(
-            (rows["golddiffat15"] > 0).mean(), abs=5e-5
-        )
-        ahead = rows[rows["golddiffat15"] > 0]["result"]
-        assert float(row["win_rate_when_ahead"]) == pytest.approx(ahead.mean(), abs=5e-5)
-    ordered = got.sort_values("avg_gold_diff_15")
-    assert float(ordered["gold_15_percentile"].iloc[0]) == 0
-    assert float(ordered["gold_15_percentile"].iloc[-1]) == 1
+        mine = t[t["teamid"] == team]
+        row = got.loc[names[team]]
+        ahead, behind = mine[mine["golddiffat15"] > 0], mine[mine["golddiffat15"] < 0]
+        assert row["games"] == len(mine)
+        # Postgres rounds .5 away from zero and Python to even: compare within half a unit.
+        assert float(row["avg_gold_diff_10"]) == pytest.approx(mine["golddiffat10"].mean(), abs=0.5)
+        assert float(row["avg_gold_diff_15"]) == pytest.approx(mine["golddiffat15"].mean(), abs=0.5)
+        assert float(row["ahead_at_15_rate"]) == pytest.approx(len(ahead) / len(mine), abs=5e-5)
+        assert float(row["win_rate"]) == pytest.approx(mine["result"].mean(), abs=5e-5)
+        for col, part in (("win_rate_when_ahead", ahead), ("win_rate_when_behind", behind)):
+            if len(part):
+                assert float(row[col]) == pytest.approx(part["result"].mean(), abs=5e-5)
+            else:
+                assert pd.isna(row[col])
+    ordered = got.sort_values("avg_gold_diff_15")["gold_15_percentile"].astype(float)
+    expected = ordered.rank(method="min").sub(1).div(max(len(ordered) - 1, 1))
+    assert ordered.tolist() == pytest.approx(expected.tolist(), abs=5e-5)
+
+
+def test_team_early_game(loaded: Engine, csv_rows: pd.DataFrame) -> None:
+    check_team_early_game(analytics.run(loaded, "team_early_game"), csv_rows)
 
 
 def test_champion_patch(loaded: Engine, csv_rows: pd.DataFrame) -> None:
@@ -142,21 +153,28 @@ def test_champion_patch(loaded: Engine, csv_rows: pd.DataFrame) -> None:
     assert list(dict.fromkeys(got.reset_index()["patch"])) == sorted(games.index, key=lambda p: tuple(map(int, p.split("."))))  # fmt: skip
 
 
-def test_comebacks(loaded: Engine, csv_rows: pd.DataFrame) -> None:
-    got = analytics.run(loaded, "comebacks")
-    t = teams(csv_rows)
+def check_comebacks(got: pd.DataFrame, rows: pd.DataFrame) -> None:
+    t = teams(rows)
     behind = t[t["golddiffat15"] <= -1500]
     won = behind[behind["result"] == 1]
-    assert set(got["gameid"]) == set(won["gameid"])
-    for league, rows in behind.groupby("league"):
+    assert set(got["gameid"].dropna()) == set(won["gameid"])
+    assert set(got["league_name"]) == set(behind["league"])  # leagues without a comeback too
+    for league, mine_raw in behind.groupby("league"):
         mine = got[got["league_name"] == league]
-        if len(mine):
-            assert mine["league_games_behind"].iloc[0] == len(rows)
-            assert float(mine["league_comeback_rate"].iloc[0]) == pytest.approx(
-                rows["result"].mean(), abs=5e-5
-            )
+        assert (mine["league_games_behind"] == len(mine_raw)).all()
+        assert float(mine["league_comeback_rate"].iloc[0]) == pytest.approx(
+            mine_raw["result"].mean(), abs=5e-5
+        )
+        if mine_raw["result"].any():
             assert mine["deficit_rank"].tolist() == list(range(1, len(mine) + 1))
             assert mine["gold_diff_15"].is_monotonic_increasing
+        else:
+            assert len(mine) == 1
+            assert mine["gameid"].isna().all()
+
+
+def test_comebacks(loaded: Engine, csv_rows: pd.DataFrame) -> None:
+    check_comebacks(analytics.run(loaded, "comebacks"), csv_rows)
 
 
 def test_query_command(loaded: Engine, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

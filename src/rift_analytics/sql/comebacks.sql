@@ -1,8 +1,9 @@
 -- Comebacks: games won by a team that was at least 1,500 gold behind at 15 minutes.
 --
--- Window functions do two jobs: each league's comeback rate (wins / games among the teams
--- that were that far behind), and a rank of each league's comebacks by the size of the
--- deficit. Only games with timeline data.
+-- Every league with a game that far behind gets its comeback rate (wins / team-games that
+-- far behind), followed by its comebacks ranked by the size of the deficit. The LEFT JOIN
+-- keeps a league with no comeback as one row with null comeback columns, so its 0% rate is
+-- still reported. Only games with timeline data.
 with behind as (
     select
         f.gameid, f.game_date, l.league_name, t.team_name, o.team_name as opponent_name,
@@ -13,24 +14,32 @@ with behind as (
     join dim_team as o on o.team_key = f.opponent_team_key
     where f.golddiffat15 <= -1500
 ),
-rated as (
+league_rates as (
+    select
+        league_name,
+        count(*) as league_games_behind,
+        round(avg(result::int), 4) as league_comeback_rate
+    from behind
+    group by league_name
+),
+comebacks as (
     select
         *,
-        count(*) over (partition by league_name) as league_games_behind,
-        round(avg(result::int) over (partition by league_name), 4) as league_comeback_rate
+        row_number() over (partition by league_name order by golddiffat15, game_date, gameid) as deficit_rank
     from behind
+    where result
 )
 select
-    league_name,
-    league_games_behind,
-    league_comeback_rate,
-    row_number() over (partition by league_name order by golddiffat15, game_date, gameid) as deficit_rank,
-    gameid,
-    game_date,
-    team_name as winner,
-    opponent_name as loser,
-    golddiffat15 as gold_diff_15,
-    game_length_s
-from rated
-where result
-order by league_name, deficit_rank;
+    r.league_name,
+    r.league_games_behind,
+    r.league_comeback_rate,
+    c.deficit_rank,
+    c.gameid,
+    c.game_date,
+    c.team_name as winner,
+    c.opponent_name as loser,
+    c.golddiffat15 as gold_diff_15,
+    c.game_length_s
+from league_rates as r
+left join comebacks as c using (league_name)
+order by r.league_name, c.deficit_rank;
