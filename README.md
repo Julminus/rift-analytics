@@ -29,7 +29,7 @@ All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
 | The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
-| Tests | 130, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 133, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## The schema
 
@@ -177,12 +177,16 @@ written first and served as is (Ariadne binds resolvers to it).
   Tests count the statements: a page of 2, 20 or 60 games with their teams, bans, players
   and champions costs at most 10 SELECTs, and 2 or 30 teams with their games cost the same.
 - **A row budget per request.** Each query is charged, before it runs, the rows its keys
-  and page size can return; past 10,000 the request fails with "query too large". That
-  bounds deep nesting and aliases, which GraphQL otherwise allows.
+  and page size can return (100 for the aggregates, `championMeta` and `patches`); the
+  query that would take a request past 20,000 rows is refused with "query too large" and
+  doesn't run, though parts that ran before it may still return data. That bounds deep
+  nesting and aliases, which GraphQL otherwise allows; `teams(first: 100) { games(first:
+  100) }` (10,201 rows) fits.
 - **Errors don't leak.** Errors from the API's own checks (a bad cursor, no model, a query
   too large) reach the client as written; a database error is logged and reported as
   "internal error", without its SQL, parameters or connection details. `/health` answers
-  503 when the database is down, and connections time out after 5 s and queries after 10 s.
+  503 when the database is down; opening a connection and waiting for a free one each time
+  out after 5 s, and a query after 10 s.
 - **Cursor pagination** on every list (`first`, at most 100, and `after`). The cursor is an
   opaque offset: simple, but a load between two page requests can shift rows; keyset
   cursors would avoid that.
