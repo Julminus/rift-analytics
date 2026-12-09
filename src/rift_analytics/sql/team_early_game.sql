@@ -11,7 +11,7 @@ with games as (
     join dim_team as t using (team_key)
     where f.data_completeness = 'complete'
       and f.golddiffat15 is not null
-      and t.team_id <> 'name:unknown team'
+      and lower(t.team_id) <> 'name:unknown team'
 ),
 profile as (
     select

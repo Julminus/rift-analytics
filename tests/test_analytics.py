@@ -110,9 +110,12 @@ def check_team_early_game(got: pd.DataFrame, rows: pd.DataFrame) -> None:
                 assert float(row[col]) == pytest.approx(part["result"].mean(), abs=5e-5)
             else:
                 assert pd.isna(row[col])
-    ordered = got.sort_values("avg_gold_diff_15")["gold_15_percentile"].astype(float)
-    expected = ordered.rank(method="min").sub(1).div(max(len(ordered) - 1, 1))
-    assert ordered.tolist() == pytest.approx(expected.tolist(), abs=5e-5)
+    # percent_rank from the averages themselves: 0 for the lowest, 1 for the highest.
+    lead = got["avg_gold_diff_15"].astype(float)
+    expected = lead.rank(method="min").sub(1).div(max(len(lead) - 1, 1))
+    assert got["gold_15_percentile"].astype(float).tolist() == pytest.approx(
+        expected.tolist(), abs=5e-5
+    )
 
 
 def test_team_early_game(loaded: Engine, csv_rows: pd.DataFrame) -> None:

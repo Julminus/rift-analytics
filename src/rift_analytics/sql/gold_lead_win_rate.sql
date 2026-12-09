@@ -13,7 +13,7 @@ with games as (
 select
     case when b.bucket = -6000 then null else b.bucket end as gold_diff_15_from,
     case when b.bucket = 5000 then null else b.bucket + 1000 end as gold_diff_15_to,
-    count(g.result) as team_games,
+    count(g.bucket) as team_games,  -- 0 for an empty bucket
     round(avg(g.result::int), 4) as win_rate
 from generate_series(-6000, 5000, 1000) as b (bucket)
 left join games as g using (bucket)
