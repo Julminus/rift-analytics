@@ -4,7 +4,7 @@
 YEAR ?= 2026
 DATA ?= data/raw/$(YEAR)_LoL_esports_match_data_from_OraclesElixir.csv
 
-.PHONY: help setup db lint format typecheck test fetch fixture migrate load run docker measure clean
+.PHONY: help setup db lint format typecheck test fetch fixture migrate load run query notebook docker measure clean
 
 help:
 	@echo "setup      install deps (+ pre-commit hooks)"
@@ -18,6 +18,8 @@ help:
 	@echo "migrate    create or upgrade the star schema"
 	@echo "load       load DATA=$(DATA)"
 	@echo "run        db + migrate + load"
+	@echo "query      run Q=side_win_rates (or another file in src/rift_analytics/sql/)"
+	@echo "notebook   re-run notebooks/eda.ipynb on what is loaded"
 	@echo "docker     build the CLI image"
 	@echo "measure    time the load on synthetic data into docs/results/load-s13.json"
 
@@ -55,6 +57,13 @@ load:
 	uv run rift-analytics load $(DATA)
 
 run: db migrate load
+
+Q ?= side_win_rates
+query:
+	uv run rift-analytics query $(Q)
+
+notebook:
+	uv run --group notebook jupyter nbconvert --to notebook --execute --inplace notebooks/eda.ipynb
 
 docker:
 	docker build -t rift-analytics:dev .
