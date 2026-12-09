@@ -24,6 +24,17 @@ dependencies = [
     "sqlalchemy>=2.0.36",
 ]
 
+# The model (S15): training, its tracking and the saved model. An extra, so the loader's
+# image doesn't carry scikit-learn and LightGBM.
+[project.optional-dependencies]
+model = [
+    "joblib>=1.4",
+    "lightgbm>=4.5",
+    "matplotlib>=3.9",
+    "mlflow-skinny>=3.0",
+    "scikit-learn>=1.6",
+]
+
 [project.scripts]
 rift-analytics = "rift_analytics.cli:main"
 
@@ -32,6 +43,7 @@ Repository = "https://github.com/Julminus/rift-analytics"
 
 [dependency-groups]
 dev = [
+    "rift-analytics[model]",  # the tests train the model
     "mypy>=1.13",
     "pre-commit>=4.0",
     "pytest>=8.3",
@@ -73,13 +85,15 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["pandas.*"]
+module = ["pandas.*", "sklearn.*", "lightgbm.*", "joblib.*", "mlflow.*", "matplotlib.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
+# MLflow's own SQLAlchemy store uses a loader SQLAlchemy 2.1 deprecates; not ours to fix.
+filterwarnings = ["ignore:The ``noload`` loader strategy is deprecated:DeprecationWarning"]
 xfail_strict = true
 markers = [
     "postgres: needs the Postgres from compose.yaml (or RIFT_TEST_DATABASE_URL)",

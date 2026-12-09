@@ -35,6 +35,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             for path in args.paths:
                 result = etl.load(engine, etl.prepare(etl.read_csv(path)))
                 print(json.dumps({"file": path.name, **asdict(result)}))
+        elif args.command == "train":
+            from rift_analytics import model  # needs the [model] extra
+
+            trained = model.train(
+                db.engine(args.database_url), args.out, args.test_share, args.tracking_uri
+            )
+            report = json.dumps(model.result_json(trained), indent=2, default=str)
+            if args.json:
+                args.json.parent.mkdir(parents=True, exist_ok=True)
+                args.json.write_text(report + "\n", encoding="utf-8", newline="\n")
+            keys = ("log_loss", "brier", "roc_auc")
+            scores = {n: {k: m[k] for k in keys} for n, m in trained.models.items()}
+            print(
+                json.dumps({"test_games": trained.test_games, "chosen": trained.chosen, **scores})
+            )
         elif args.command == "query":
             df = analytics.run(db.engine(args.database_url), args.name)
             if args.csv:
@@ -73,6 +88,17 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("load", help="load CSVs into the star schema (re-runnable)")
     p.add_argument("paths", nargs="+", type=Path)
+    p.add_argument("--database-url", help=url_help)
+
+    p = sub.add_parser("train", help="fit the 15-minute win-probability models (needs [model])")
+    p.add_argument("--out", type=Path, default=Path("models"), help="where the model goes")
+    p.add_argument("--test-share", type=float, default=0.2, help="newest patches held out")
+    p.add_argument(
+        "--tracking-uri",
+        default="sqlite:///mlruns.db",
+        help="MLflow tracking URI (default: sqlite:///mlruns.db, here)",
+    )
+    p.add_argument("--json", type=Path, help="also write the full result (calibration too)")
     p.add_argument("--database-url", help=url_help)
 
     p = sub.add_parser("query", help="run one of the SQL analytics (src/rift_analytics/sql/)")
