@@ -17,9 +17,11 @@ import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
+import psycopg
+from psycopg import sql
 from sqlalchemy import Boolean, Connection, Engine, Integer, Table, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -247,9 +249,8 @@ def load(engine: Engine, prepared: Prepared) -> LoadResult:
         for i in range(0, len(game_ids), DELETE_CHUNK):  # cascades to fact_player_game
             chunk = game_ids[i : i + DELETE_CHUNK]
             conn.execute(fact_game.delete().where(fact_game.c.gameid.in_(chunk)))
-        conn.execute(fact_game.insert(), _game_records(p.games, keys))
-        if len(p.players):
-            conn.execute(fact_player_game.insert(), _player_records(p.players, keys))
+        _copy(conn, fact_game, _game_frame(p.games, keys))
+        _copy(conn, fact_player_game, _player_frame(p.players, keys))
     return LoadResult(
         games=len(game_ids),
         team_rows=len(p.games),
@@ -302,43 +303,64 @@ def _convert(df: pd.DataFrame, metrics: Sequence[Metric]) -> pd.DataFrame:
     return out
 
 
+def _plain(df: pd.DataFrame) -> pd.DataFrame:
+    """Plain Python values (int, float, bool, str, datetime) with None for missing ones."""
+    return df.astype(object).where(df.notna(), None)
+
+
 def _records(df: pd.DataFrame) -> list[dict[str, Any]]:
-    """Rows as dicts of plain Python values, with None for every missing value."""
-    obj = df.astype(object).where(df.notna(), None)
-    return [
-        {k: (v.item() if hasattr(v, "item") else v) for k, v in row.items()}
-        for row in obj.to_dict("records")
-    ]
+    return list(_plain(df).to_dict("records"))
 
 
-def _game_records(games: pd.DataFrame, keys: dict[str, dict[str, int]]) -> list[dict[str, Any]]:
+def _copy(conn: Connection, table: Table, df: pd.DataFrame) -> None:
+    """COPY the frame into the table, inside the open transaction. One stream instead of
+    one INSERT per row: 100,000 player rows took 14.5 s with executemany."""
+    if df.empty:
+        return
+    columns = sql.SQL(", ").join(map(sql.Identifier, df.columns))
+    stmt = sql.SQL("COPY {} ({}) FROM STDIN").format(sql.Identifier(table.name), columns)
+    raw = cast("psycopg.Connection[Any]", conn.connection.dbapi_connection)
+    with raw.cursor() as cur, cur.copy(stmt) as copy:
+        for row in _plain(df).itertuples(index=False, name=None):
+            copy.write_row(row)
+
+
+def _game_frame(games: pd.DataFrame, keys: dict[str, dict[str, int]]) -> pd.DataFrame:
     out = _convert(games, FACT_GAME_METRICS)
     out["gameid"] = games["gameid"]
     out["side"] = games["side"]
-    out["team_key"] = games["team_id"].map(keys["team"])
-    out["opponent_team_key"] = games["opponent_team_id"].map(keys["team"])
-    out["league_key"] = games["league"].map(keys["league"])
-    out["patch_key"] = games["patch"].map(keys["patch"])
+    out["team_key"] = _key(games["team_id"], keys["team"])
+    out["opponent_team_key"] = _key(games["opponent_team_id"], keys["team"])
+    out["league_key"] = _key(games["league"], keys["league"])
+    out["patch_key"] = _key(games["patch"], keys["patch"])
     out["game_date"] = games["date"]
     out["year"] = pd.to_numeric(games["year"], errors="coerce").astype("Int64")
     out["split"] = games["split"]
-    out["playoffs"] = pd.to_numeric(games["playoffs"], errors="coerce").map({1: True, 0: False})
+    out["playoffs"] = (
+        pd.to_numeric(games["playoffs"], errors="coerce").map({1: True, 0: False}).astype("boolean")
+    )
     out["game_in_series"] = pd.to_numeric(games["game"], errors="coerce").astype("Int64")
     out["data_completeness"] = games["datacompleteness"].fillna("unknown")
     out["url"] = games["url"]
     out["game_length_s"] = pd.to_numeric(games["gamelength"], errors="coerce").astype("Int64")
     for i in range(1, 6):
-        out[f"ban{i}_champion_key"] = games[f"ban{i}"].map(keys["champion"])
-    return _records(out)
+        out[f"ban{i}_champion_key"] = _key(games[f"ban{i}"], keys["champion"])
+    return out
 
 
-def _player_records(players: pd.DataFrame, keys: dict[str, dict[str, int]]) -> list[dict[str, Any]]:
+def _player_frame(players: pd.DataFrame, keys: dict[str, dict[str, int]]) -> pd.DataFrame:
     out = _convert(players, FACT_PLAYER_METRICS)
     out["gameid"] = players["gameid"]
     out["participantid"] = players["participantid"].astype("Int64")
     out["side"] = players["side"]
     out["position"] = players["position"]
-    out["player_key"] = players["player_id"].map(keys["player"])
-    out["team_key"] = players["team_id"].map(keys["team"])
-    out["champion_key"] = players["champion"].map(keys["champion"])
-    return _records(out)
+    out["player_key"] = _key(players["player_id"], keys["player"])
+    out["team_key"] = _key(players["team_id"], keys["team"])
+    out["champion_key"] = _key(players["champion"], keys["champion"])
+    return out
+
+
+def _key(values: pd.Series, keys: dict[str, int]) -> pd.Series:
+    """Natural keys to surrogate keys, as nullable integers (a plain map gives floats
+    once one value is missing, and COPY rejects '12.0' for an integer column)."""
+    return values.map(keys).astype("Int64")

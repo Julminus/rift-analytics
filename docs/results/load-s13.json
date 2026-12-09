@@ -3,17 +3,17 @@
   "rift_analytics": "0.1.0",
   "games": 10000,
   "csv_rows": 120000,
-  "csv_mb": 45.2,
-  "generate_s": 2.79,
+  "csv_mb": 45.1,
+  "generate_s": 3.04,
   "repeats": 3,
   "median": {
-    "read_s": 0.27,
-    "prepare_s": 0.86,
-    "load_s": 17.37,
-    "reload_s": 16.63
+    "read_s": 0.29,
+    "prepare_s": 0.97,
+    "load_s": 8.59,
+    "reload_s": 8.96
   },
-  "end_to_end_s": 18.5,
-  "csv_rows_per_s": 6486,
+  "end_to_end_s": 9.85,
+  "csv_rows_per_s": 12183,
   "counts": {
     "dim_league": 3,
     "dim_patch": 10,
@@ -23,13 +23,13 @@
     "fact_game": 20000,
     "fact_player_game": 100000
   },
-  "database_mb": 72.3,
+  "database_mb": 73.6,
   "runs": [
     {
-      "read_s": 0.26,
-      "prepare_s": 0.86,
-      "load_s": 18.04,
-      "reload_s": 16.63,
+      "read_s": 0.3,
+      "prepare_s": 0.97,
+      "load_s": 8.98,
+      "reload_s": 9.26,
       "counts": {
         "dim_league": 3,
         "dim_patch": 10,
@@ -42,9 +42,9 @@
     },
     {
       "read_s": 0.27,
-      "prepare_s": 0.86,
-      "load_s": 17.23,
-      "reload_s": 17.1,
+      "prepare_s": 0.92,
+      "load_s": 8.59,
+      "reload_s": 8.96,
       "counts": {
         "dim_league": 3,
         "dim_patch": 10,
@@ -56,10 +56,10 @@
       }
     },
     {
-      "read_s": 0.27,
-      "prepare_s": 0.88,
-      "load_s": 17.37,
-      "reload_s": 16.56,
+      "read_s": 0.29,
+      "prepare_s": 1.14,
+      "load_s": 8.42,
+      "reload_s": 8.07,
       "counts": {
         "dim_league": 3,
         "dim_patch": 10,
