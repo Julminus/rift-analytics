@@ -4,16 +4,16 @@
   "games": 10000,
   "csv_rows": 120000,
   "csv_mb": 45.1,
-  "generate_s": 2.76,
+  "generate_s": 2.81,
   "repeats": 3,
   "median": {
-    "read_s": 0.27,
-    "prepare_s": 0.88,
-    "load_s": 8.36,
-    "reload_s": 9.04
+    "read_s": 0.26,
+    "prepare_s": 0.89,
+    "load_s": 8.33,
+    "reload_s": 8.8
   },
-  "end_to_end_s": 9.51,
-  "csv_rows_per_s": 12618,
+  "end_to_end_s": 9.48,
+  "csv_rows_per_s": 12658,
   "counts": {
     "dim_league": 3,
     "dim_patch": 10,
@@ -23,28 +23,13 @@
     "fact_game": 20000,
     "fact_player_game": 100000
   },
-  "database_mb": 73.9,
+  "database_mb": 73.8,
   "runs": [
     {
-      "read_s": 0.26,
+      "read_s": 0.25,
       "prepare_s": 0.88,
-      "load_s": 8.48,
-      "reload_s": 9.12,
-      "counts": {
-        "dim_league": 3,
-        "dim_patch": 10,
-        "dim_team": 18,
-        "dim_player": 108,
-        "dim_champion": 43,
-        "fact_game": 20000,
-        "fact_player_game": 100000
-      }
-    },
-    {
-      "read_s": 0.27,
-      "prepare_s": 0.92,
       "load_s": 8.35,
-      "reload_s": 9.04,
+      "reload_s": 7.94,
       "counts": {
         "dim_league": 3,
         "dim_patch": 10,
@@ -56,10 +41,25 @@
       }
     },
     {
-      "read_s": 0.28,
-      "prepare_s": 0.88,
-      "load_s": 8.36,
-      "reload_s": 8.86,
+      "read_s": 0.26,
+      "prepare_s": 0.9,
+      "load_s": 8.29,
+      "reload_s": 8.89,
+      "counts": {
+        "dim_league": 3,
+        "dim_patch": 10,
+        "dim_team": 18,
+        "dim_player": 108,
+        "dim_champion": 43,
+        "fact_game": 20000,
+        "fact_player_game": 100000
+      }
+    },
+    {
+      "read_s": 0.26,
+      "prepare_s": 0.89,
+      "load_s": 8.33,
+      "reload_s": 8.8,
       "counts": {
         "dim_league": 3,
         "dim_patch": 10,
