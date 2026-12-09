@@ -31,6 +31,15 @@
       }
     ]
   },
+  "games_without_patch": 0,
+  "validation_patches": [
+    "14.06",
+    "14.07"
+  ],
+  "validation_log_loss": {
+    "logistic_regression": 0.4616,
+    "lightgbm": 0.488
+  },
   "models": {
     "logistic_regression": {
       "log_loss": 0.4745,
@@ -171,7 +180,7 @@
   },
   "chosen": "logistic_regression",
   "mlflow_run_ids": {
-    "logistic_regression": "25e9157c656e4b719331b6c45a289579",
-    "lightgbm": "ede5566ca6fa456bb34996cb17d28dfe"
+    "logistic_regression": "ba79869d15b94c3096b78f7938a9f16a",
+    "lightgbm": "7f4e92d8a9214678b31b22283e7e0d26"
   }
 }

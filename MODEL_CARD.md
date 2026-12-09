@@ -23,11 +23,17 @@ the game at 15 minutes.
 
 - One row per game with timeline data (`data_completeness = 'complete'` and every feature
   present), from `fact_game` (`model.GAMES_SQL`).
-- **Split by time, never at random:** games are ordered by patch, and the newest patches
-  that hold at least 20% of the games are the test set. A patch is never split between
-  train and test, so the test is always a later meta than anything trained on. Because
-  whole patches are held out, the test share can be well over 20% (on the synthetic file:
-  534 of 1,803 games, 29.6%, the three newest of ten patches).
+- **Split by time, never at random:** patches are ordered by their first game, and the
+  patches that started last and hold at least 20% of the games are the test set. A patch is
+  never split between train and test. Ordering by first game places a patch whatever its
+  name looks like (`14.10`, `25.S1.1`). Because whole patches are held out, the test share
+  can be well over 20% (on the synthetic file: 534 of 1,803 games, 29.6%, the three newest
+  of ten patches). Games without a patch can't be placed in time and are left out (counted
+  in the output as `games_without_patch`).
+- **Chosen without the test set:** the training patches are split the same way again; both
+  models are fitted on the older part and the one with the lower log loss on the newer part
+  (the validation patches) is chosen. Then both are refitted on all training patches and
+  scored on the test set, so the test scores below played no part in the choice.
 
 ## Models
 
@@ -37,12 +43,15 @@ the game at 15 minutes.
 | Settings | standardized features, C = 1 | 300 trees, learning rate 0.03, 7 leaves, at least 50 games per leaf, 80% row subsampling |
 | Why | four features with a roughly monotonic effect; easy to read and to calibrate | to see whether interactions (gold lead × kill lead) add anything |
 
-The one with the lower test log loss is saved (`models/win15.joblib`) and used by the API.
+The one chosen on the validation patches is saved (`models/win15.joblib`) and used by the API.
 
 ## Results (synthetic data)
 
-From [`docs/results/model-s15.json`](docs/results/model-s15.json): 1,269 training games
-(patches 14.01 to 14.07) and 534 test games (14.08 to 14.10).
+From [`docs/results/model-s15.json`](docs/results/model-s15.json), on the file
+`rift-analytics fixture --games 2000 --seed 14` writes: 1,269 training games (patches 14.01
+to 14.07) and 534 test games (14.08 to 14.10). On the validation patches (14.06 and 14.07,
+fitted on 14.01 to 14.05), logistic regression scored a log loss of 0.4616 and LightGBM
+0.4880, so logistic regression was chosen.
 
 | | Log loss | Brier | ROC AUC | Accuracy |
 |---|---|---|---|---|
@@ -75,7 +84,8 @@ from a logistic function of the gold lead, so the baseline is the true model's s
 
 ```bash
 make db && uv run rift-analytics migrate
-uv run rift-analytics load data/raw/<year>.csv     # or a synthetic file: rift-analytics fixture
+uv run rift-analytics load data/raw/<year>.csv     # the synthetic numbers above: load the file
+                                                   # `rift-analytics fixture --games 2000 --seed 14` writes
 make train                                         # writes models/, mlruns.db and docs/results/model-s15.json
 uv run --with mlflow mlflow ui --backend-store-uri sqlite:///mlruns.db   # optional: browse the runs
 ```

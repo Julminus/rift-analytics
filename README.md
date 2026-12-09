@@ -29,7 +29,7 @@ All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
 | The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
-| Tests | 98, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 101, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## The schema
 
@@ -137,13 +137,13 @@ loaded; `make notebook` re-runs it on whatever the database holds.
 
 Given a team's side and its gold, XP, CS and kill differences at 15 minutes, how likely is
 it to win? `rift-analytics train` (or `make train`) fits a standardized logistic regression
-and LightGBM on the older patches, scores both on the newest patches (at least 20% of the
-games, never splitting a patch), logs each run to MLflow (a local SQLite store) with its
-calibration plot and model file, and saves the one with the lower test log loss to
-`models/win15.joblib`. The details, the choices and the limits are in
+and LightGBM on the older patches, chooses between them on validation patches inside the
+training patches, scores both on the newest patches (at least 20% of the games, never
+splitting a patch), logs each run to MLflow (a local SQLite store) with its calibration
+plot and model file, and saves the chosen one to `models/win15.joblib`. The details, the choices and the limits are in
 [`MODEL_CARD.md`](MODEL_CARD.md).
 
-On the synthetic file (534 test games), logistic regression scores log loss 0.4745, Brier
+On the synthetic file (`fixture --games 2000 --seed 14`; 534 test games), logistic regression scores log loss 0.4745, Brier
 0.1554 and ROC AUC 0.8562, against 0.6946 for always predicting the base rate; LightGBM
 scores 0.4961, 0.1616 and 0.8453 ([`docs/results/model-s15.json`](docs/results/model-s15.json)).
 That logistic regression wins says only that the generator is logistic in the gold lead.
