@@ -12,7 +12,7 @@ from pathlib import Path
 import psycopg
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
-from rift_analytics import db, etl, fixture
+from rift_analytics import analytics, db, etl, fixture
 from rift_analytics.oracles_elixir import DRIVE_IDS, FetchError, fetch_year
 
 DEFAULT_RAW = Path("data/raw")
@@ -35,6 +35,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             for path in args.paths:
                 result = etl.load(engine, etl.prepare(etl.read_csv(path)))
                 print(json.dumps({"file": path.name, **asdict(result)}))
+        elif args.command == "query":
+            df = analytics.run(db.engine(args.database_url), args.name)
+            if args.csv:
+                df.to_csv(args.csv, index=False)
+                print(f"wrote {len(df)} rows to {args.csv}")
+            else:
+                print(df.to_string(index=False, max_rows=args.rows))
     except (FetchError, ValueError, OSError, SQLAlchemyError, psycopg.Error) as exc:
         # etl.LoadError is a ValueError; COPY runs on the raw psycopg connection.
         hint = ""
@@ -66,6 +73,12 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("load", help="load CSVs into the star schema (re-runnable)")
     p.add_argument("paths", nargs="+", type=Path)
+    p.add_argument("--database-url", help=url_help)
+
+    p = sub.add_parser("query", help="run one of the SQL analytics (src/rift_analytics/sql/)")
+    p.add_argument("name", choices=analytics.QUERIES)
+    p.add_argument("--csv", type=Path, help="write all rows to this CSV instead of printing")
+    p.add_argument("--rows", type=int, default=40, help="rows to print (default 40)")
     p.add_argument("--database-url", help=url_help)
     return parser
 

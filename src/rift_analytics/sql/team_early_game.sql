@@ -1,0 +1,38 @@
+-- Each team's early-game profile: its average gold difference at 10 and 15 minutes, how
+-- often it is ahead at 15, its win rate when ahead and when behind, and where its average
+-- 15-minute lead ranks among teams (percent_rank: 0 = lowest, 1 = highest).
+--
+-- Only games with timeline data (data_completeness = 'complete'); teams with fewer than 5
+-- such games are left out. A gold difference of exactly 0 counts as neither ahead nor behind.
+with games as (
+    select team_key, result, golddiffat10, golddiffat15
+    from fact_game
+    where data_completeness = 'complete' and golddiffat15 is not null
+),
+profile as (
+    select
+        team_key,
+        count(*) as games,
+        round(avg(golddiffat10)) as avg_gold_diff_10,
+        round(avg(golddiffat15)) as avg_gold_diff_15,
+        round(avg((golddiffat15 > 0)::int), 4) as ahead_at_15_rate,
+        round(avg(result::int), 4) as win_rate,
+        round(avg(result::int) filter (where golddiffat15 > 0), 4) as win_rate_when_ahead,
+        round(avg(result::int) filter (where golddiffat15 < 0), 4) as win_rate_when_behind
+    from games
+    group by team_key
+    having count(*) >= 5
+)
+select
+    t.team_name,
+    p.games,
+    p.avg_gold_diff_10,
+    p.avg_gold_diff_15,
+    p.ahead_at_15_rate,
+    p.win_rate,
+    p.win_rate_when_ahead,
+    p.win_rate_when_behind,
+    round(percent_rank() over (order by p.avg_gold_diff_15)::numeric, 4) as gold_15_percentile
+from profile as p
+join dim_team as t using (team_key)
+order by p.avg_gold_diff_15 desc, t.team_name;

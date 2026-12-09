@@ -74,3 +74,5 @@ jobs:
           grep -q '"games": 24, "team_rows": 48, "player_rows": 240' load.json
           n=$(docker compose exec -T postgres psql -U rift -d rift -tAc "select count(*) from fact_player_game")
           test "$n" = 240
+      - name: run a SQL query from the image (the .sql files ship in the wheel)
+        run: docker compose run --rm cli query side_win_rates | tee query.txt && grep -q "All leagues" query.txt
