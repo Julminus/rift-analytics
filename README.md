@@ -29,7 +29,7 @@ All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
 | The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
-| Tests | 82, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 83, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## The schema
 
@@ -107,15 +107,17 @@ The tables are SQLAlchemy Core tables in
 Five queries in [`src/rift_analytics/sql/`](src/rift_analytics/sql/), each a plain `.sql`
 file with its reasoning in comments, so it reads and runs on its own in `psql`.
 `rift-analytics query <name>` prints one (`--csv out.csv` writes all rows), and each has a
-test that recounts its output from the raw CSV in plain pandas.
+test that recounts its output from the raw CSV in plain pandas, on the synthetic data and
+on edge cases it never produces (a game without a patch, a 0 gold difference, a league
+with no comeback, empty buckets, an empty database).
 
 | Query | What it answers | SQL it shows |
 |---|---|---|
 | [`champion_patch`](src/rift_analytics/sql/champion_patch.sql) | pick, ban and win rate and presence of each champion on each patch, ranked | CTEs, a `FULL JOIN`, bans unpivoted with `CROSS JOIN LATERAL (VALUES ...)`, `RANK() OVER (PARTITION BY patch)` |
 | [`side_win_rates`](src/rift_analytics/sql/side_win_rates.sql) | blue-side win rate per league and overall, with a 95% Wilson interval | `GROUPING SETS`, `GROUPING()`, a `LATERAL` computed column |
-| [`team_early_game`](src/rift_analytics/sql/team_early_game.sql) | each team's gold lead at 10 and 15, how often it's ahead, its win rate ahead and behind | `FILTER (WHERE ...)` aggregates, `HAVING`, `PERCENT_RANK()` |
-| [`comebacks`](src/rift_analytics/sql/comebacks.sql) | games won from 1,500+ gold down at 15, each league's comeback rate, ranked by deficit | window `COUNT`/`AVG` over a partition, `ROW_NUMBER()` |
-| [`gold_lead_win_rate`](src/rift_analytics/sql/gold_lead_win_rate.sql) | win rate by 15-minute gold difference in 1,000-gold buckets | bucketing with `floor`, clamped open-ended outer buckets |
+| [`team_early_game`](src/rift_analytics/sql/team_early_game.sql) | each team's gold lead at 10 and 15, how often it's ahead, its win rate ahead and behind (the pooled "unknown team" key left out) | `FILTER (WHERE ...)` aggregates, `HAVING`, `PERCENT_RANK()` |
+| [`comebacks`](src/rift_analytics/sql/comebacks.sql) | each league's comeback rate from 1,500+ gold down at 15, and its comebacks ranked by deficit | a `LEFT JOIN` that keeps leagues with no comeback, `ROW_NUMBER()` |
+| [`gold_lead_win_rate`](src/rift_analytics/sql/gold_lead_win_rate.sql) | win rate by 15-minute gold difference in 1,000-gold buckets | bucketing with `floor`, open-ended outer buckets, `generate_series` so empty buckets are listed |
 
 ```text
 $ uv run rift-analytics query side_win_rates     # on the 2,000-game synthetic file
