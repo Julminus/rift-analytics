@@ -1,0 +1,177 @@
+{
+  "games": 1803,
+  "train_games": 1269,
+  "test_games": 534,
+  "train_patches": [
+    "14.01",
+    "14.02",
+    "14.03",
+    "14.04",
+    "14.05",
+    "14.06",
+    "14.07"
+  ],
+  "test_patches": [
+    "14.08",
+    "14.09",
+    "14.10"
+  ],
+  "test_blue_win_rate": 0.5056,
+  "baseline": {
+    "log_loss": 0.6946,
+    "brier": 0.2507,
+    "roc_auc": 0.5,
+    "accuracy": 0.5056,
+    "calibration": [
+      {
+        "bin": "0.5-0.6",
+        "games": 534,
+        "mean_predicted": 0.5327,
+        "observed": 0.5056
+      }
+    ]
+  },
+  "models": {
+    "logistic_regression": {
+      "log_loss": 0.4745,
+      "brier": 0.1554,
+      "roc_auc": 0.8562,
+      "accuracy": 0.7753,
+      "calibration": [
+        {
+          "bin": "0.0-0.1",
+          "games": 59,
+          "mean_predicted": 0.0501,
+          "observed": 0.0508
+        },
+        {
+          "bin": "0.1-0.2",
+          "games": 55,
+          "mean_predicted": 0.1555,
+          "observed": 0.1455
+        },
+        {
+          "bin": "0.2-0.3",
+          "games": 49,
+          "mean_predicted": 0.2501,
+          "observed": 0.2245
+        },
+        {
+          "bin": "0.3-0.4",
+          "games": 35,
+          "mean_predicted": 0.3517,
+          "observed": 0.3429
+        },
+        {
+          "bin": "0.4-0.5",
+          "games": 38,
+          "mean_predicted": 0.4438,
+          "observed": 0.3158
+        },
+        {
+          "bin": "0.5-0.6",
+          "games": 41,
+          "mean_predicted": 0.5486,
+          "observed": 0.4146
+        },
+        {
+          "bin": "0.6-0.7",
+          "games": 52,
+          "mean_predicted": 0.6601,
+          "observed": 0.6731
+        },
+        {
+          "bin": "0.7-0.8",
+          "games": 51,
+          "mean_predicted": 0.7502,
+          "observed": 0.7451
+        },
+        {
+          "bin": "0.8-0.9",
+          "games": 80,
+          "mean_predicted": 0.8499,
+          "observed": 0.8
+        },
+        {
+          "bin": "0.9-1.0",
+          "games": 74,
+          "mean_predicted": 0.9524,
+          "observed": 0.9459
+        }
+      ]
+    },
+    "lightgbm": {
+      "log_loss": 0.4961,
+      "brier": 0.1616,
+      "roc_auc": 0.8453,
+      "accuracy": 0.7772,
+      "calibration": [
+        {
+          "bin": "0.0-0.1",
+          "games": 74,
+          "mean_predicted": 0.0561,
+          "observed": 0.0811
+        },
+        {
+          "bin": "0.1-0.2",
+          "games": 50,
+          "mean_predicted": 0.1471,
+          "observed": 0.18
+        },
+        {
+          "bin": "0.2-0.3",
+          "games": 45,
+          "mean_predicted": 0.2561,
+          "observed": 0.2
+        },
+        {
+          "bin": "0.3-0.4",
+          "games": 37,
+          "mean_predicted": 0.3424,
+          "observed": 0.3243
+        },
+        {
+          "bin": "0.4-0.5",
+          "games": 31,
+          "mean_predicted": 0.4469,
+          "observed": 0.3226
+        },
+        {
+          "bin": "0.5-0.6",
+          "games": 47,
+          "mean_predicted": 0.5447,
+          "observed": 0.5745
+        },
+        {
+          "bin": "0.6-0.7",
+          "games": 32,
+          "mean_predicted": 0.6527,
+          "observed": 0.5625
+        },
+        {
+          "bin": "0.7-0.8",
+          "games": 53,
+          "mean_predicted": 0.7488,
+          "observed": 0.717
+        },
+        {
+          "bin": "0.8-0.9",
+          "games": 63,
+          "mean_predicted": 0.8587,
+          "observed": 0.7937
+        },
+        {
+          "bin": "0.9-1.0",
+          "games": 102,
+          "mean_predicted": 0.9446,
+          "observed": 0.8922
+        }
+      ]
+    }
+  },
+  "chosen": "logistic_regression",
+  "mlflow_run_ids": {
+    "logistic_regression": "25e9157c656e4b719331b6c45a289579",
+    "lightgbm": "ede5566ca6fa456bb34996cb17d28dfe"
+  }
+}
