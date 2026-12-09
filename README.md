@@ -22,7 +22,7 @@ All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
 
 | What | Number |
 |---|---|
-| A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 64 MB | loaded in **9.9 s** end to end (median of 3): 0.3 s to read, 1.0 s to validate and split, 8.6 s to write |
+| A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.9 s** end to end (median of 3): 0.3 s to read, 1.0 s to validate and split, 8.6 s to write |
 | Rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.6 MB of database |
 | Loading the same file again | **8.96 s**, and every table's row count is unchanged (the script asserts it) |
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file |
