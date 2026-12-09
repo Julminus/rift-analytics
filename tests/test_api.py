@@ -1,0 +1,255 @@
+"""The GraphQL API against a real Postgres, through FastAPI's test client."""
+
+from __future__ import annotations
+
+import base64
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import joblib
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import event, text
+
+from rift_analytics import analytics, cli, etl, model
+from rift_analytics.api import create_app
+from rift_analytics.fixture import write_csv
+
+pytestmark = pytest.mark.postgres
+
+GAME = """
+query($id: ID!) { game(id: $id) {
+  id date league patch lengthSeconds winner { id name }
+  blue { side won kills goldDiffAt15 team { id name } opponent { id } bans { name }
+         players { participantId position side won champion { name } player { id name } } }
+  red { side won team { id } players { participantId } }
+} }
+"""
+
+
+@pytest.fixture(scope="module")
+def setup(pg_url: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]:
+    """300 synthetic games loaded and a model trained on them (once for the module)."""
+    from sqlalchemy import create_engine
+
+    from rift_analytics import db
+
+    tmp = tmp_path_factory.mktemp("api")
+    engine = create_engine(pg_url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    db.migrate(pg_url)
+    write_csv(tmp / "games.csv", 300, seed=41)
+    etl.load(engine, etl.prepare(etl.read_csv(tmp / "games.csv")))
+    model.train(engine, tmp / "models")
+    yield {"url": pg_url, "engine": engine, "model": tmp / "models" / "win15.joblib", "csv": tmp / "games.csv"}  # fmt: skip
+    engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def client(setup: dict[str, Any]) -> Iterator[TestClient]:
+    with TestClient(create_app(setup["url"], setup["model"])) as c:
+        yield c
+
+
+def gql(client: TestClient, query: str, **variables: Any) -> dict[str, Any]:
+    r = client.post("/graphql", json={"query": query, "variables": variables})
+    body = r.json()
+    assert "errors" not in body, body["errors"]
+    return body["data"]
+
+
+def gql_error(client: TestClient, query: str, **variables: Any) -> str:
+    body = client.post("/graphql", json={"query": query, "variables": variables}).json()
+    return str(body["errors"][0]["message"])
+
+
+def scalar(setup: dict[str, Any], sql: str) -> Any:
+    with setup["engine"].connect() as conn:
+        return conn.execute(text(sql)).scalar_one()
+
+
+def test_health(client: TestClient) -> None:
+    assert client.get("/health").json() == {"status": "ok", "database": "ok", "model": "loaded"}
+
+
+def test_health_without_model_or_database(setup: dict[str, Any], tmp_path: Path) -> None:
+    with TestClient(create_app(setup["url"], tmp_path / "none.joblib")) as c:
+        assert c.get("/health").json()["model"] == "missing"
+        error = gql_error(c, "{ predictWinProbability(input: {side: BLUE, goldDiff15: 0, xpDiff15: 0, csDiff15: 0, killDiff15: 0}) { probability } }")  # fmt: skip
+        assert "run `rift-analytics train`" in error
+    bad = "postgresql+psycopg://nobody:x@127.0.0.1:1/none?connect_timeout=2"
+    with TestClient(create_app(bad, setup["model"])) as c:
+        health = c.get("/health").json()
+        assert health["status"] == "degraded"
+        assert health["database"].startswith("error: ")
+
+
+def test_games_paginate_newest_first_without_gaps(
+    client: TestClient, setup: dict[str, Any]
+) -> None:
+    seen: list[str] = []
+    dates: list[str] = []
+    after = None
+    while True:
+        page = gql(client, "query($after: String) { games(first: 40, after: $after) { nodes { id date } pageInfo { hasNextPage endCursor } } }", after=after)["games"]  # fmt: skip
+        seen += [g["id"] for g in page["nodes"]]
+        dates += [g["date"] for g in page["nodes"]]
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        after = page["pageInfo"]["endCursor"]
+    assert (
+        len(seen) == len(set(seen)) == scalar(setup, "select count(distinct gameid) from fact_game")
+    )
+    assert dates == sorted(dates, reverse=True)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ("first: 0", "first must be between 1 and 100"),
+        ("first: 101", "first must be between 1 and 100"),
+        ('after: "nonsense"', "invalid cursor"),
+        (f'after: "{base64.urlsafe_b64encode(b"key:3").decode()}"', "invalid cursor"),
+    ],
+)
+def test_bad_page_arguments(client: TestClient, args: str, message: str) -> None:
+    assert message in gql_error(client, f"{{ games({args}) {{ nodes {{ id }} }} }}")
+
+
+def test_game_detail_matches_the_source(client: TestClient, setup: dict[str, Any]) -> None:
+    raw = pd.read_csv(setup["csv"], dtype={"patch": str})
+    gameid = raw["gameid"].iloc[12]
+    rows = raw[raw["gameid"] == gameid]
+    blue = rows[(rows["side"] == "Blue") & (rows["position"] == "team")].iloc[0]
+    red = rows[(rows["side"] == "Red") & (rows["position"] == "team")].iloc[0]
+    g = gql(client, GAME, id=gameid)["game"]
+    assert (g["id"], g["league"], g["patch"]) == (gameid, blue["league"], blue["patch"])
+    assert g["date"] == pd.Timestamp(blue["date"]).isoformat()
+    assert g["blue"]["team"]["id"] == blue["teamid"]
+    assert g["blue"]["opponent"]["id"] == g["red"]["team"]["id"] == red["teamid"]
+    assert g["blue"]["won"] is bool(blue["result"])
+    assert g["winner"]["id"] == (blue if blue["result"] else red)["teamid"]
+    assert [b["name"] for b in g["blue"]["bans"]] == [blue[f"ban{i}"] for i in range(1, 6)]
+    assert [p["participantId"] for p in g["blue"]["players"]] == [1, 2, 3, 4, 5]
+    assert [p["participantId"] for p in g["red"]["players"]] == [6, 7, 8, 9, 10]
+    players = rows[(rows["side"] == "Blue") & (rows["position"] != "team")]
+    assert [p["champion"]["name"] for p in g["blue"]["players"]] == players["champion"].tolist()
+    assert {p["side"] for p in g["blue"]["players"]} == {"BLUE"}
+
+
+def test_unknown_ids_are_null(client: TestClient) -> None:
+    assert gql(client, '{ game(id: "nope") { id } team(id: "nope") { id } player(id: "nope") { id } }') == {"game": None, "team": None, "player": None}  # fmt: skip
+
+
+def test_teams_by_league_with_records(client: TestClient, setup: dict[str, Any]) -> None:
+    teams = gql(client, '{ teams(first: 100, league: "FXL Cup") { nodes { id name record { games wins winRate } } } }')["teams"]["nodes"]  # fmt: skip
+    assert teams
+    assert all(t["name"].startswith("FX Cup") for t in teams)
+    assert [t["name"] for t in teams] == sorted(t["name"] for t in teams)
+    t = teams[0]
+    games = scalar(setup, f"select count(*) from fact_game join dim_team using (team_key) where team_id = '{t['id']}'")  # fmt: skip
+    wins = scalar(setup, f"select count(*) from fact_game join dim_team using (team_key) where team_id = '{t['id']}' and result")  # fmt: skip
+    assert (t["record"]["games"], t["record"]["wins"]) == (games, wins)
+    assert t["record"]["winRate"] == round(wins / games, 4)
+    one = gql(client, "query($id: ID!) { team(id: $id) { name games(first: 3) { nodes { side game { id } } pageInfo { hasNextPage } } } }", id=t["id"])["team"]  # fmt: skip
+    assert one["name"] == t["name"]
+    assert len(one["games"]["nodes"]) == 3
+    assert one["games"]["pageInfo"]["hasNextPage"] is True
+
+
+def test_player_search_is_literal(client: TestClient) -> None:
+    some = gql(client, '{ players(first: 5, search: "FX_00") { nodes { id name } } }')["players"]["nodes"]  # fmt: skip
+    assert some
+    assert all("fx_00" in p["name"].lower() for p in some)
+    # % and _ are matched as characters, not as SQL wildcards.
+    assert gql(client, '{ players(first: 5, search: "%") { nodes { id } } }')["players"]["nodes"] == []  # fmt: skip
+    assert gql(client, '{ players(first: 5, search: "fx_0_") { nodes { id } } }')["players"]["nodes"] == []  # fmt: skip
+    p = some[0]
+    games = gql(client, "query($id: ID!) { player(id: $id) { games(first: 100) { nodes { game { id } champion { name } } } } }", id=p["id"])["player"]["games"]["nodes"]  # fmt: skip
+    assert games
+
+
+def test_champion_meta_is_the_sql_file(client: TestClient, setup: dict[str, Any]) -> None:
+    expected = analytics.run(setup["engine"], "champion_patch")
+    expected = expected[expected["patch"] == "14.05"]
+    got = gql(client, '{ championMeta(patch: "14.05", first: 100) { nodes { champion { name } picks bans presence winRate presenceRank } pageInfo { hasNextPage } } }')["championMeta"]  # fmt: skip
+    assert got["pageInfo"]["hasNextPage"] is False
+    assert [n["champion"]["name"] for n in got["nodes"]] == expected["champion_name"].tolist()
+    assert [n["presenceRank"] for n in got["nodes"]] == expected["presence_rank"].tolist()
+    page = gql(client, '{ championMeta(patch: "14.05", first: 3) { nodes { champion { name } } pageInfo { hasNextPage endCursor } } }')["championMeta"]  # fmt: skip
+    assert page["pageInfo"]["hasNextPage"] is True
+    assert [n["champion"]["name"] for n in page["nodes"]] == expected["champion_name"].tolist()[:3]
+    assert gql(client, '{ championMeta(patch: "99.99") { nodes { presence } } }')["championMeta"]["nodes"] == []  # fmt: skip
+
+
+def test_patches_in_play_order(client: TestClient) -> None:
+    patches = gql(client, "{ patches { patch games } }")["patches"]
+    assert [p["patch"] for p in patches] == [f"14.{i:02d}" for i in range(1, 11)]
+    assert sum(p["games"] for p in patches) == 300
+
+
+def test_predict(client: TestClient, setup: dict[str, Any]) -> None:
+    m = joblib.load(setup["model"])
+    diffs = {"gold_diff_15": 2500.0, "xp_diff_15": 1500.0, "cs_diff_15": 15.0, "kill_diff_15": 2.0}
+    q = "query($side: Side!) { predictWinProbability(input: {side: $side, goldDiff15: 2500, xpDiff15: 1500, csDiff15: 15, killDiff15: 2}) { side probability model trainedOnPatches } }"  # fmt: skip
+    for side, name in (("BLUE", "Blue"), ("RED", "Red")):
+        got = gql(client, q, side=side)["predictWinProbability"]
+        assert got["side"] == side
+        assert got["probability"] == round(model.win_probability(m, name, diffs), 4)
+        assert got["probability"] > 0.5
+        assert got["trainedOnPatches"][0] == "14.01"
+
+
+def test_no_n_plus_one(client: TestClient) -> None:
+    """The statements a page of games costs don't grow with the page size."""
+    statements: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    sync_engine = client.app.state.engine.sync_engine  # type: ignore[attr-defined]
+    event.listen(sync_engine, "before_cursor_execute", count)
+    try:
+        q = """query($n: Int!) { games(first: $n) { nodes { league patch winner { name }
+          blue { team { name record { wins } } opponent { name } bans { name }
+                 players { champion { name } player { name } } }
+          red { team { name } players { champion { name } } } } } }"""
+        costs = []
+        for n in (2, 20, 60):
+            statements.clear()
+            assert len(gql(client, q, n=n)["games"]["nodes"]) == n
+            costs.append(len([s for s in statements if s.lstrip().lower().startswith("select")]))
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", count)
+    # Resolved one by one, 60 games would cost hundreds of statements (teams, players,
+    # champions and bans per game); with the loaders it is a small constant.
+    assert max(costs) <= 10, costs
+
+
+def test_serve_command(monkeypatch: pytest.MonkeyPatch, setup: dict[str, Any]) -> None:
+    import uvicorn
+
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw}))
+    assert cli.main(["serve", "--port", "8123", "--model", str(setup["model"]), "--database-url", setup["url"]]) == 0  # fmt: skip
+    assert calls[0]["port"] == 8123
+    assert calls[0]["host"] == "127.0.0.1"
+    # psycopg's async mode needs a selector loop; uvicorn would pick Proactor on Windows.
+    assert calls[0]["loop"] == "asyncio:SelectorEventLoop"
+
+
+def test_graphql_path_answers_without_a_redirect(client: TestClient) -> None:
+    r = client.post("/graphql", json={"query": "{ patches { patch } }"}, follow_redirects=False)
+    assert r.status_code == 200
+
+
+def test_games_filters(client: TestClient, setup: dict[str, Any]) -> None:
+    q = 'query($l: String, $p: String) { games(first: 100, league: $l, patch: $p) { nodes { league patch } } }'  # fmt: skip
+    games = gql(client, q, l="FXL South", p="14.03")["games"]["nodes"]
+    assert games
+    assert {(g["league"], g["patch"]) for g in games} == {("FXL South", "14.03")}
+    expected = scalar(setup, "select count(distinct gameid) from fact_game join dim_league using (league_key) join dim_patch using (patch_key) where league_name = 'FXL South' and patch = '14.03'")  # fmt: skip
+    assert len(games) == expected

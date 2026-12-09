@@ -1,0 +1,169 @@
+"""
+League of Legends pro matches from Oracle's Elixir, and a 15-minute win-probability model.
+
+Lists are paginated with cursors: ask for `first` items (at most 100), then pass the
+`endCursor` of `pageInfo` as `after` for the next page.
+"""
+type Query {
+  "Teams by name, optionally only those that played in a league."
+  teams(first: Int = 20, after: String, league: String): TeamConnection!
+  "A team by its Oracle's Elixir id (or `name:<team name>` for teams without one)."
+  team(id: ID!): Team
+  "Players by name; `search` matches any part of the name, ignoring case."
+  players(first: Int = 20, after: String, search: String): PlayerConnection!
+  player(id: ID!): Player
+  "Games, newest first."
+  games(first: Int = 20, after: String, league: String, patch: String): GameConnection!
+  game(id: ID!): Game
+  "Every patch with at least one game, oldest first."
+  patches: [Patch!]!
+  "Pick, ban and win rates on one patch, by presence (picked or banned), highest first."
+  championMeta(patch: String!, first: Int = 20, after: String): ChampionStatConnection!
+  "P(this side wins) from its differences against the opponent at 15 minutes."
+  predictWinProbability(input: WinProbabilityInput!): WinProbability!
+}
+
+scalar DateTime
+
+enum Side {
+  BLUE
+  RED
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type Team {
+  id: ID!
+  name: String!
+  lastSeen: DateTime!
+  record: Record!
+  games(first: Int = 20, after: String): TeamGameConnection!
+}
+
+type Record {
+  games: Int!
+  wins: Int!
+  winRate: Float
+}
+
+type Player {
+  id: ID!
+  name: String!
+  games(first: Int = 20, after: String): PlayerGameConnection!
+}
+
+type Champion {
+  name: String!
+}
+
+type Patch {
+  patch: String!
+  games: Int!
+}
+
+type Game {
+  id: ID!
+  date: DateTime!
+  league: String!
+  patch: String
+  "Null for games without timeline data."
+  lengthSeconds: Int
+  blue: TeamGame!
+  red: TeamGame!
+  winner: Team!
+}
+
+"One team in one game."
+type TeamGame {
+  game: Game!
+  team: Team!
+  opponent: Team!
+  side: Side!
+  won: Boolean!
+  kills: Int
+  deaths: Int
+  towers: Int
+  dragons: Int
+  barons: Int
+  goldDiffAt10: Int
+  goldDiffAt15: Int
+  bans: [Champion!]!
+  players: [PlayerGame!]!
+}
+
+"One player in one game."
+type PlayerGame {
+  game: Game!
+  "Null when the source names no player."
+  player: Player
+  side: Side!
+  participantId: Int!
+  position: String!
+  champion: Champion!
+  won: Boolean!
+  kills: Int
+  deaths: Int
+  assists: Int
+  goldDiffAt15: Int
+}
+
+type ChampionStat {
+  champion: Champion!
+  games: Int!
+  picks: Int!
+  bans: Int!
+  pickRate: Float!
+  banRate: Float!
+  presence: Float!
+  "Null when the champion was never picked."
+  winRate: Float
+  presenceRank: Int!
+}
+
+input WinProbabilityInput {
+  side: Side!
+  goldDiff15: Float!
+  xpDiff15: Float!
+  csDiff15: Float!
+  killDiff15: Float!
+}
+
+type WinProbability {
+  side: Side!
+  probability: Float!
+  model: String!
+  trainedOnPatches: [String!]!
+}
+
+type TeamConnection {
+  nodes: [Team!]!
+  pageInfo: PageInfo!
+}
+
+type PlayerConnection {
+  nodes: [Player!]!
+  pageInfo: PageInfo!
+}
+
+type GameConnection {
+  nodes: [Game!]!
+  pageInfo: PageInfo!
+}
+
+type TeamGameConnection {
+  nodes: [TeamGame!]!
+  pageInfo: PageInfo!
+}
+
+type PlayerGameConnection {
+  nodes: [PlayerGame!]!
+  pageInfo: PageInfo!
+}
+
+type ChampionStatConnection {
+  nodes: [ChampionStat!]!
+  pageInfo: PageInfo!
+}

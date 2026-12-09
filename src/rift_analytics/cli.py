@@ -54,6 +54,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 json.dumps({"test_games": trained.test_games, "chosen": trained.chosen, **scores})
             )
+        elif args.command == "serve":
+            try:
+                import uvicorn
+
+                from rift_analytics.api import create_app
+            except ImportError as exc:
+                print(f"error: {exc} (serve needs the [api] extra: `uv sync`)", file=sys.stderr)
+                return 1
+            app = create_app(args.database_url, args.model)
+            # psycopg's async mode needs a selector loop; uvicorn picks Proactor on Windows.
+            loop = "asyncio:SelectorEventLoop"
+            uvicorn.run(app, host=args.host, port=args.port, loop=loop)
         elif args.command == "query":
             df = analytics.run(db.engine(args.database_url), args.name)
             if args.csv:
@@ -103,6 +115,12 @@ def _parser() -> argparse.ArgumentParser:
         help="MLflow tracking URI (default: sqlite:///mlruns.db, here)",
     )
     p.add_argument("--json", type=Path, help="also write the full result (calibration too)")
+    p.add_argument("--database-url", help=url_help)
+
+    p = sub.add_parser("serve", help="run the GraphQL API (needs [api]); /graphql and /health")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--model", type=Path, help="default: $RIFT_MODEL_PATH, else models/win15.joblib")
     p.add_argument("--database-url", help=url_help)
 
     p = sub.add_parser("query", help="run one of the SQL analytics (src/rift_analytics/sql/)")

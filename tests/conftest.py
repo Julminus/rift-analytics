@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import os
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,6 +12,11 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
 
 from rift_analytics import db, etl
+
+if sys.platform == "win32":
+    # The API's async psycopg needs a selector loop; the test client makes its loop from the
+    # policy (`rift-analytics serve` passes uvicorn a loop factory instead).
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 FIXTURE = Path(__file__).parent / "fixtures" / "oe_sample.csv"
 # The compose.yaml Postgres creates rift_test on first start (docker/postgres-init.sql).

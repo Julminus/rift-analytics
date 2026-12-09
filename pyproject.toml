@@ -34,6 +34,15 @@ model = [
     "mlflow-skinny>=3.0",
     "scikit-learn>=1.6",
 ]
+# The GraphQL API (S16); it serves the model, so it needs [model] too.
+api = [
+    "aiodataloader>=0.4",
+    "sqlalchemy[asyncio]>=2.0.36",  # the API queries Postgres asynchronously
+    "ariadne>=1.0",
+    "fastapi>=0.115",
+    "rift-analytics[model]",
+    "uvicorn>=0.32",
+]
 
 [project.scripts]
 rift-analytics = "rift_analytics.cli:main"
@@ -43,7 +52,8 @@ Repository = "https://github.com/Julminus/rift-analytics"
 
 [dependency-groups]
 dev = [
-    "rift-analytics[model]",  # the tests train the model
+    "rift-analytics[api]",  # the tests train the model and call the API
+    "httpx2>=2.0",  # starlette.testclient needs it
     "mypy>=1.13",
     "pre-commit>=4.0",
     "pytest>=8.3",
@@ -85,7 +95,7 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["pandas.*", "sklearn.*", "lightgbm.*", "joblib.*", "mlflow.*", "matplotlib.*"]
+module = ["pandas.*", "sklearn.*", "lightgbm.*", "joblib.*", "mlflow.*", "matplotlib.*", "aiodataloader.*", "uvicorn.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest
