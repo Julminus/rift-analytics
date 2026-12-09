@@ -29,7 +29,7 @@ All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
 | The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
-| Tests | 83, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 84, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## The schema
 
