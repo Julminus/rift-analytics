@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: ruff check
+        run: uv run ruff check .
+      - name: ruff format
+        run: uv run ruff format --check .
+      - name: mypy
+        run: uv run mypy
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    services:
+      postgres:
+        image: postgres:17.7-alpine
+        env:
+          POSTGRES_USER: rift
+          POSTGRES_PASSWORD: rift
+          POSTGRES_DB: rift_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U rift -d rift_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      RIFT_REQUIRE_POSTGRES: "1"  # a broken service fails the tests instead of skipping them
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --locked
+      - name: pytest (against Postgres 17)
+        run: uv run pytest --cov --cov-report=term-missing
+      - name: CLI smoke test
+        run: uv run rift-analytics --help
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: build the CLI image (compose.yaml)
+        run: docker compose build cli
+      - name: migrate and load the fixture through compose, twice
+        run: |
+          mkdir -p data/raw && cp tests/fixtures/oe_sample.csv data/raw/
+          docker compose up -d --wait postgres
+          docker compose run --rm cli migrate
+          for i in 1 2; do docker compose run --rm cli load /data/raw/oe_sample.csv | tee load.json; done
+          grep -q '"games": 24, "team_rows": 48, "player_rows": 240' load.json
+          n=$(docker compose exec -T postgres psql -U rift -d rift -tAc "select count(*) from fact_player_game")
+          test "$n" = 240
