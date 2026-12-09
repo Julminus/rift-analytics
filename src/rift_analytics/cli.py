@@ -36,7 +36,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = etl.load(engine, etl.prepare(etl.read_csv(path)))
                 print(json.dumps({"file": path.name, **asdict(result)}))
         elif args.command == "train":
-            try:
+            try:  # model imports every package of the [model] extra when it loads
                 from rift_analytics import model
             except ImportError as exc:
                 print(f"error: {exc} (train needs the [model] extra: `uv sync`)", file=sys.stderr)

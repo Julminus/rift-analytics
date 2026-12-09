@@ -25,6 +25,11 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
+from lightgbm import LGBMClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sqlalchemy import Engine, text
 
 FEATURES = ("gold_diff_15", "xp_diff_15", "cs_diff_15", "kill_diff_15")
@@ -35,8 +40,6 @@ select
     b.gameid,
     b.game_date,
     p.patch,
-    p.major,
-    p.minor,
     b.golddiffat15 as gold_diff_15,
     b.xpdiffat15 as xp_diff_15,
     b.csdiffat15 as cs_diff_15,
@@ -71,19 +74,20 @@ class Split:
 
 
 def time_split(games: pd.DataFrame, test_share: float = 0.2) -> Split:
-    """The patches that started last and hold at least `test_share` of the games are the
-    test set; a patch is never split between train and test.
+    """The latest patches that hold at least `test_share` of the games are the test set; a
+    patch is never split between train and test.
 
-    Patches are ordered by their first game, so a patch named in any style ("14.10",
-    "25.S1.1") sits where it was played, and 14.10 comes after 14.9 because it was played
-    later. Games without a patch can't be placed and must be left out by the caller.
+    Patches are ordered by the median date of their games, so a patch named in any style
+    ("14.10", "25.S1.1") sits where it was played, 14.10 comes after 14.9 because it was
+    played later, and one mis-dated game can't move a whole patch. Games without a patch
+    can't be placed and must be left out by the caller.
     """
     if not 0 < test_share < 1:
         raise ValueError(f"test_share must be between 0 and 1, not {test_share}")
     if games["patch"].isna().any():
         raise ValueError("games without a patch can't be placed in time; drop them first")
-    first = games.groupby("patch")["game_date"].min().sort_values(kind="stable")
-    order = first.index.tolist()
+    when = games.groupby("patch")["game_date"].median().sort_values(kind="stable")
+    order = when.index.tolist()
     counts = games["patch"].value_counts()
     test_patches: list[str] = []
     held_out = 0
@@ -107,11 +111,6 @@ def time_split(games: pd.DataFrame, test_share: float = 0.2) -> Split:
 
 
 def make_models(seed: int = 15) -> dict[str, Any]:
-    from lightgbm import LGBMClassifier
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
-
     return {
         "logistic_regression": make_pipeline(StandardScaler(), LogisticRegression(C=1.0)),
         # Shallow and heavily regularized: a few thousand games and four features.
@@ -134,8 +133,6 @@ def evaluate(y: np.ndarray, p: np.ndarray, bins: int = 10) -> dict[str, Any]:
     """Log loss, Brier score, ROC AUC and accuracy, and a calibration table: games in 10
     equal-width bins of predicted probability, with the mean prediction and the observed
     win rate in each (empty bins are left out)."""
-    from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
-
     p = np.clip(p, 1e-6, 1 - 1e-6)
     which = np.minimum((p * bins).astype(int), bins - 1)
     table = [
@@ -194,9 +191,16 @@ def train(
     if len(games) < 50:
         n = len(games)
         raise ValueError(f"only {n} complete games with a patch; training needs at least 50")
+    if games["patch"].nunique() < 3:
+        raise ValueError(
+            f"training needs games from at least 3 patches (test, validation and training); "
+            f"{games['patch'].nunique()} loaded"
+        )
     split = time_split(games, test_share)
     inner = time_split(split.train, test_share)
-    for part, rows in (("training", split.train), ("validation", inner.test), ("test", split.test)):
+    parts = {"training": split.train, "validation training": inner.train}
+    parts |= {"validation": inner.test, "test": split.test}
+    for part, rows in parts.items():
         if rows["blue_win"].nunique() < 2:
             raise ValueError(f"the {part} games have only one result; load more games")
     X_train, y_train = split.train[list(FEATURES)], split.train["blue_win"].to_numpy()

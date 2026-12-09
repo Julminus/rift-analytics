@@ -57,6 +57,12 @@ def test_time_split_places_any_patch_name_by_its_games() -> None:
     assert newest.test_patches == ["25.S1.1"]
 
 
+def test_one_misdated_game_does_not_move_its_patch() -> None:
+    g = games_frame(["14.1", "14.2", "14.3", "14.4", "14.5"])
+    g.loc[g.index[g["patch"] == "14.5"][0], "game_date"] = pd.Timestamp("2023-01-01")
+    assert model.time_split(g, 0.2).test_patches == ["14.5"]
+
+
 def test_time_split_refuses_games_without_a_patch() -> None:
     g = games_frame(["1.1", "1.2", "1.3"])
     g.loc[0, "patch"] = None
@@ -153,7 +159,16 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
         assert float(run["metrics.validation_log_loss"]) == result.validation_log_loss[name]
         # Artifacts beside the test's own store, not in ./mlruns of the working directory.
         assert run["artifact_uri"].startswith((tmp / "mlruns").as_uri())
-    artifacts = {a.path for a in mlflow.MlflowClient().list_artifacts(chosen["run_id"].iloc[0], "model")}  # fmt: skip
+    artifacts = {
+        a.path for a in mlflow.MlflowClient().list_artifacts(chosen["run_id"].iloc[0], "model")
+    }
+
+    # A second run on the same store reuses the experiment and its artifact location.
+    again = model.train(
+        trained[0], tmp / "models2", tracking_uri="sqlite:///" + (tmp / "mlruns.db").as_posix()
+    )
+    assert len(mlflow.search_runs(experiment_names=["win-probability-15"])) == 4
+    assert again.chosen == result.chosen  # fmt: skip
     assert artifacts == {f"model/{result.chosen}.joblib"}
 
 
@@ -218,3 +233,14 @@ def test_train_without_the_extra_explains(monkeypatch: pytest.MonkeyPatch, capsy
     monkeypatch.setitem(sys.modules, "rift_analytics.model", None)
     assert cli.main(["train"]) == 1
     assert "train needs the [model] extra" in capsys.readouterr().err
+
+
+@pytest.mark.postgres
+def test_train_needs_three_patches(pg: Engine, tmp_path: Path) -> None:
+    path = tmp_path / "games.csv"
+    write_csv(path, 100, seed=35)
+    raw = pd.read_csv(path, dtype={"patch": str})
+    raw["patch"] = raw["patch"].where(raw["patch"] <= "14.01", "14.02")  # two patches only
+    etl.load(pg, etl.prepare(raw))
+    with pytest.raises(ValueError, match="at least 3 patches"):
+        model.train(pg, tmp_path)
