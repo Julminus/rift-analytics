@@ -9,6 +9,7 @@ folder; this module downloads one by its file id.
 
 from __future__ import annotations
 
+import http.client
 import shutil
 import urllib.request
 from pathlib import Path
@@ -101,7 +102,7 @@ def fetch_year(year: int, dest_dir: Path) -> Path:
                 )
             f.write(head)
             shutil.copyfileobj(response, f)
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:  # IncompleteRead is the latter
         part.unlink(missing_ok=True)
         raise FetchError(f"downloading the {year} CSV failed: {exc}") from exc
     except FetchError:

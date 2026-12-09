@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 
-from sqlalchemy.exc import SQLAlchemyError
+import psycopg
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from rift_analytics import db, etl, fixture
 from rift_analytics.oracles_elixir import DRIVE_IDS, FetchError, fetch_year
@@ -34,10 +35,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             for path in args.paths:
                 result = etl.load(engine, etl.prepare(etl.read_csv(path)))
                 print(json.dumps({"file": path.name, **asdict(result)}))
-    except (FetchError, etl.LoadError, OSError, SQLAlchemyError) as exc:
+    except (FetchError, ValueError, OSError, SQLAlchemyError, psycopg.Error) as exc:
+        # etl.LoadError is a ValueError; COPY runs on the raw psycopg connection.
         hint = ""
-        if isinstance(exc, SQLAlchemyError):
-            hint = " (is Postgres up and migrated? `make db` then `rift-analytics migrate`)"
+        if isinstance(exc, OperationalError | psycopg.OperationalError):
+            hint = " (is Postgres up? `make db`)"
+        elif isinstance(getattr(exc, "orig", exc), psycopg.errors.UndefinedTable):
+            hint = " (run `rift-analytics migrate` first)"
         print(f"error: {exc}{hint}", file=sys.stderr)
         return 1
     return 0

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import io
 from pathlib import Path
 from typing import Any
@@ -77,3 +78,16 @@ def test_columns_are_the_2024_header() -> None:
     assert len(oe.COLUMNS) == len(set(oe.COLUMNS)) == 123
     assert oe.COLUMNS[:5] == ("gameid", "datacompleteness", "url", "league", "year")
     assert oe.COLUMNS[-1] == "opp_deathsat15"
+
+
+def test_a_cut_download_leaves_no_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    class Cut(FakeResponse):
+        def read(self, n: int | None = -1) -> bytes:
+            if self.tell() > 0:
+                raise http.client.IncompleteRead(b"partial")
+            return super().read(n)
+
+    monkeypatch.setattr(oe.urllib.request, "urlopen", lambda request, timeout: Cut(GOOD))
+    with pytest.raises(oe.FetchError, match="downloading the 2026 CSV failed"):
+        oe.fetch_year(2026, tmp_path)
+    assert list(tmp_path.iterdir()) == []

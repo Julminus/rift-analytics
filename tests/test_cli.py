@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from sqlalchemy import Engine
 
@@ -41,7 +42,7 @@ def test_fetch_rejects_unknown_years(capsys: pytest.CaptureFixture[str]) -> None
 def test_load_without_a_database_explains(capsys: pytest.CaptureFixture[str]) -> None:
     url = "postgresql+psycopg://nobody:x@127.0.0.1:1/none?connect_timeout=2"
     assert cli.main(["load", str(FIXTURE), "--database-url", url]) == 1
-    assert "is Postgres up and migrated?" in capsys.readouterr().err
+    assert "is Postgres up? `make db`" in capsys.readouterr().err
 
 
 def test_load_a_bad_file_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -66,3 +67,20 @@ def test_load_uses_the_environment_url(pg: Engine, monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("RIFT_DATABASE_URL", pg.url.render_as_string(hide_password=False))
     assert cli.main(["load", str(FIXTURE)]) == 0
     assert count(pg, "fact_game") == 48
+
+
+@pytest.mark.postgres
+def test_load_before_migrate_says_so(empty_db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["load", str(FIXTURE), "--database-url", empty_db]) == 1
+    assert "run `rift-analytics migrate` first" in capsys.readouterr().err
+
+
+@pytest.mark.postgres
+def test_a_copy_failure_is_a_clean_error(pg: Engine, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    # COPY runs on the raw psycopg connection, so its errors aren't SQLAlchemy's.
+    path = tmp_path / "big.csv"
+    pd.read_csv(FIXTURE, dtype=str).assign(kills="3000000000").to_csv(path, index=False)
+    url = pg.url.render_as_string(hide_password=False)
+    assert cli.main(["load", str(path), "--database-url", url]) == 1
+    assert "out of range" in capsys.readouterr().err
+    assert count(pg, "fact_game") == 0
