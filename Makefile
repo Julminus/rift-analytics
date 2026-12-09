@@ -1,10 +1,11 @@
 # Recipes stay single-line calls so they run the same under sh (Linux/CI) and cmd.exe
 # (GNU make on Windows without Git Bash on PATH).
 # The CLI reads RIFT_DATABASE_URL, else the compose.yaml Postgres (127.0.0.1:5433/rift).
+export MSYS_NO_PATHCONV := 1
 YEAR ?= 2026
 DATA ?= data/raw/$(YEAR)_LoL_esports_match_data_from_OraclesElixir.csv
 
-.PHONY: help setup db lint format typecheck test fetch fixture migrate load run query notebook train serve docker measure clean
+.PHONY: help setup db lint format typecheck test fetch fixture migrate load run query notebook train serve stack loadtest docker measure clean
 
 help:
 	@echo "setup      install deps (+ pre-commit hooks)"
@@ -22,6 +23,8 @@ help:
 	@echo "notebook   re-run notebooks/eda.ipynb on what is loaded"
 	@echo "train      fit the 15-minute win-probability models; MLflow in mlruns.db, model in models/"
 	@echo "serve      the GraphQL API at http://127.0.0.1:8000/graphql (explorer in a browser)"
+	@echo "stack      everything in Docker on a synthetic file: Postgres, MLflow (:5000), the API (:8000)"
+	@echo "loadtest   60 s of Locust (20 users) against the stack's API; results in docs/results/"
 	@echo "docker     build the CLI image"
 	@echo "measure    time the load on synthetic data into docs/results/load-s13.json"
 
@@ -72,6 +75,18 @@ train:
 
 serve:
 	uv run rift-analytics serve
+
+# Recipes run under sh; on Windows use Git Bash, where MSYS_NO_PATHCONV keeps /data paths as is.
+stack:
+	docker compose up -d --wait postgres mlflow
+	docker compose run --rm cli migrate
+	docker compose run --rm cli fixture --games 2000 --seed 14 --out /data/raw/fixture-2k.csv
+	docker compose run --rm cli load /data/raw/fixture-2k.csv
+	docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
+	docker compose up -d --wait api
+
+loadtest:
+	docker compose run --rm locust
 
 docker:
 	docker build -t rift-analytics:dev .

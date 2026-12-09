@@ -59,6 +59,36 @@ jobs:
       - name: CLI smoke test
         run: uv run rift-analytics --help
 
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: build the image (compose.yaml)
+        run: docker compose build cli
+      - name: the whole stack on a synthetic file, as `make stack` runs it
+        run: |
+          mkdir -p data/raw && chmod 777 data/raw  # the container user writes the fixture
+          docker compose up -d --wait postgres mlflow
+          docker compose run --rm cli migrate
+          docker compose run --rm cli fixture --games 400 --seed 14 --out /data/raw/f.csv
+          for i in 1 2; do docker compose run --rm cli load /data/raw/f.csv | tee load.json; done
+          grep -q '"games": 400' load.json
+          docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
+          docker compose up -d --wait api
+      - name: the API answers, with the model the CLI trained
+        run: |
+          curl -sf http://127.0.0.1:8000/health | tee health.json
+          grep -q '"model":"loaded"' health.json
+          curl -sf -X POST http://127.0.0.1:8000/graphql -H 'Content-Type: application/json'             -d '{"query":"{ games(first: 3) { nodes { id blue { players { champion { name } } } } } predictWinProbability(input: {side: RED, goldDiff15: 2000, xpDiff15: 0, csDiff15: 0, killDiff15: 1}) { probability } }"}'             | tee gql.json
+          grep -q '"probability"' gql.json
+          if grep -q '"errors"' gql.json; then exit 1; fi
+      - name: the MLflow server has both training runs
+        run: |
+          curl -sf -X POST http://127.0.0.1:5000/ajax-api/2.0/mlflow/runs/search -H 'Content-Type: application/json'             -d '{"experiment_ids":["1"]}' | python3 -c "import json,sys; runs=json.load(sys.stdin)['runs']; assert len(runs) == 2, runs; print([r['info']['run_name'] for r in runs])"
+      - name: logs on failure
+        if: failure()
+        run: docker compose logs
+
   docker:
     runs-on: ubuntu-latest
     steps:

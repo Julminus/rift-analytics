@@ -1,9 +1,25 @@
-# Local Postgres for the star schema, and the CLI image to load it.
-#   docker compose up -d --wait postgres
+# The whole stack: Postgres, the MLflow tracking server and UI, and the GraphQL API, plus
+# the CLI image for one-off commands (profile "tools", not started by `up`).
+#
+#   make stack        # = the steps below, on a synthetic file; see the README for real data
+#   docker compose up -d --wait postgres mlflow
 #   docker compose run --rm cli migrate
-#   docker compose run --rm cli load /data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
-# Host port 5433, so a Postgres already on 5432 can stay. The tests use a second
-# database, rift_test, created on first start.
+#   docker compose run --rm cli load /data/raw/<file>.csv
+#   docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
+#   docker compose up -d --wait api      # http://127.0.0.1:8000/graphql, MLflow on :5000
+#
+# Ports are published on 127.0.0.1 only. Postgres is on host port 5433, so a Postgres
+# already on 5432 can stay. The tests use a second database, rift_test, created on first start.
+x-app: &app
+  build: .
+  image: rift-analytics:dev
+  environment:
+    RIFT_DATABASE_URL: postgresql+psycopg://rift:rift@postgres:5432/rift
+    RIFT_MODEL_PATH: /models/win15.joblib
+  depends_on:
+    postgres:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:17.7-alpine
@@ -22,17 +38,60 @@ services:
       timeout: 3s
       retries: 30
 
-  cli:
-    build: .
-    image: rift-analytics:dev
-    profiles: [tools]  # not started by `up`; used with `docker compose run`
-    environment:
-      RIFT_DATABASE_URL: postgresql+psycopg://rift:rift@postgres:5432/rift
+  # Tracking server and UI: runs are stored in its SQLite file, and artifacts (the model
+  # files, calibration plots) are uploaded to it, so the UI can show them.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.1
+    command: >-
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts "mlflow:5000,127.0.0.1:5000,localhost:5000"
+    ports:
+      - "127.0.0.1:5000:5000"
     volumes:
-      - ./data:/data:ro
+      - mlflow:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  api:
+    <<: *app
+    command: ["serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - models:/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  cli:
+    <<: *app
+    profiles: [tools]
+    volumes:
+      - ./data:/data
+      - models:/models
+
+  # The load test, from inside the compose network (make loadtest).
+  locust:
+    image: locustio/locust:2.48.0
+    profiles: [tools]
+    command: >-
+      -f /mnt/locust/locustfile.py --headless --host http://api:8000
+      --users 20 --spawn-rate 5 --run-time 60s --csv /out/locust-s17 --only-summary
+    volumes:
+      - ./loadtest:/mnt/locust:ro
+      - ./docs/results:/out
     depends_on:
-      postgres:
+      api:
         condition: service_healthy
 
 volumes:
   pgdata:
+  mlflow:
+  models:
