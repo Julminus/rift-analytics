@@ -23,6 +23,7 @@ data/
 
 # The trained model and MLflow's local tracking store (make train writes them)
 models/
+loadtest/out/
 mlruns/
 mlruns.db
 

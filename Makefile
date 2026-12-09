@@ -24,7 +24,8 @@ help:
 	@echo "train      fit the 15-minute win-probability models; MLflow in mlruns.db, model in models/"
 	@echo "serve      the GraphQL API at http://127.0.0.1:8000/graphql (explorer in a browser)"
 	@echo "stack      everything in Docker on a synthetic file: Postgres, MLflow (:5000), the API (:8000)"
-	@echo "loadtest   60 s of Locust (20 users) against the stack's API; results in docs/results/"
+	@echo "           (re-run it after loading other data: it re-trains and restarts the API)"
+	@echo "loadtest   60 s of Locust (USERS=100) against the stack's API; CSVs in loadtest/out/"
 	@echo "docker     build the CLI image"
 	@echo "measure    time the load on synthetic data into docs/results/load-s13.json"
 
@@ -80,13 +81,13 @@ serve:
 stack:
 	docker compose up -d --wait postgres mlflow
 	docker compose run --rm cli migrate
-	docker compose run --rm cli fixture --games 2000 --seed 14 --out /data/raw/fixture-2k.csv
-	docker compose run --rm cli load /data/raw/fixture-2k.csv
+	docker compose run --rm --entrypoint sh cli -c "rift-analytics fixture --games 2000 --seed 14 --out /tmp/f.csv && rift-analytics load /tmp/f.csv"
 	docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
-	docker compose up -d --wait api
+	docker compose up -d --wait --force-recreate api
 
+USERS ?= 100
 loadtest:
-	docker compose run --rm locust
+	USERS=$(USERS) docker compose run --rm locust
 
 docker:
 	docker build -t rift-analytics:dev .

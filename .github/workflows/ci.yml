@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash  # bash -eo pipefail: a failing command before a pipe fails the step
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -63,28 +67,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: build the image (compose.yaml)
-        run: docker compose build cli
-      - name: the whole stack on a synthetic file, as `make stack` runs it
+      - name: make stack (build, migrate, load a synthetic file, train, start the API)
+        run: make stack
+      - name: loading the same file again changes no row
         run: |
-          mkdir -p data/raw && chmod 777 data/raw  # the container user writes the fixture
-          docker compose up -d --wait postgres mlflow
-          docker compose run --rm cli migrate
-          docker compose run --rm cli fixture --games 400 --seed 14 --out /data/raw/f.csv
-          for i in 1 2; do docker compose run --rm cli load /data/raw/f.csv | tee load.json; done
-          grep -q '"games": 400' load.json
-          docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
-          docker compose up -d --wait api
+          before=$(docker compose exec -T postgres psql -U rift -d rift -tAc "select count(*) from fact_player_game")
+          docker compose run --rm --entrypoint sh cli -c "rift-analytics fixture --games 2000 --seed 14 --out /tmp/f.csv && rift-analytics load /tmp/f.csv"
+          after=$(docker compose exec -T postgres psql -U rift -d rift -tAc "select count(*) from fact_player_game")
+          echo "$before -> $after"; test "$before" = "$after"; test "$before" -gt 0
       - name: the API answers, with the model the CLI trained
         run: |
           curl -sf http://127.0.0.1:8000/health | tee health.json
           grep -q '"model":"loaded"' health.json
-          curl -sf -X POST http://127.0.0.1:8000/graphql -H 'Content-Type: application/json'             -d '{"query":"{ games(first: 3) { nodes { id blue { players { champion { name } } } } } predictWinProbability(input: {side: RED, goldDiff15: 2000, xpDiff15: 0, csDiff15: 0, killDiff15: 1}) { probability } }"}'             | tee gql.json
+          curl -sf -X POST http://127.0.0.1:8000/graphql -H 'Content-Type: application/json' -d '{"query":"{ games(first: 3) { nodes { id blue { players { champion { name } } } } } predictWinProbability(input: {side: RED, goldDiff15: 2000, xpDiff15: 0, csDiff15: 0, killDiff15: 1}) { probability } }"}' | tee gql.json
           grep -q '"probability"' gql.json
           if grep -q '"errors"' gql.json; then exit 1; fi
       - name: the MLflow server has both training runs
         run: |
-          curl -sf -X POST http://127.0.0.1:5000/ajax-api/2.0/mlflow/runs/search -H 'Content-Type: application/json'             -d '{"experiment_ids":["1"]}' | python3 -c "import json,sys; runs=json.load(sys.stdin)['runs']; assert len(runs) == 2, runs; print([r['info']['run_name'] for r in runs])"
+          curl -sf -X POST http://127.0.0.1:5000/ajax-api/2.0/mlflow/runs/search -H 'Content-Type: application/json' -d '{"experiment_ids":["1"]}' | python3 -c "import json,sys; runs=json.load(sys.stdin)['runs']; assert len(runs) == 2, runs; print([r['info']['run_name'] for r in runs])"
+      - name: a short load test (10 users, 15 s) with no failures
+        run: |
+          mkdir -p loadtest/out
+          docker compose run --rm locust -f /mnt/locust/locustfile.py --headless --host http://api:8000 --users 10 --spawn-rate 10 --run-time 15s --csv /out/locust --only-summary
+          python3 -c "import csv; rows = list(csv.DictReader(open('loadtest/out/locust_stats.csv'))); agg = rows[-1]; print(agg['Request Count'], agg['Failure Count']); assert int(agg['Request Count']) > 50 and int(agg['Failure Count']) == 0"
       - name: logs on failure
         if: failure()
         run: docker compose logs

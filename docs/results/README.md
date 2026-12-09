@@ -14,3 +14,12 @@ below. All runs were on one Windows 11 PC, with Postgres 17.7 in Docker Desktop.
   file: `rift-analytics fixture --games 10000 --seed 2026 --out data/raw/fixture-10k.csv`,
   then `docker compose run --rm cli load /data/raw/fixture-10k.csv` twice (4.27 s, then
   4.89 s for the reload). It was not repeated, so read it as a rough figure.
+- `locust-s17_stats.csv`, `locust-s17-100users_stats.csv` and
+  `locust-s17-100users-4workers_stats.csv`: Locust 2.48.0 in the compose network against the
+  API container, on the 2,000-game synthetic load (`fixture --games 2000 --seed 14`), 60 s
+  each, `loadtest/locustfile.py` as committed with them:
+  - 20 users, 1 worker: `--users 20 --spawn-rate 5 --run-time 60s`;
+  - 100 users, 1 worker: `--users 100 --spawn-rate 20 --run-time 60s`;
+  - 100 users, 4 workers (the API's `--workers 4`): the same.
+  `make loadtest` runs the last one (`USERS=` changes the users) and writes its CSVs to
+  `loadtest/out/`, which is git-ignored, so a re-run doesn't overwrite these.

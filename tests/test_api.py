@@ -243,8 +243,10 @@ def test_serve_command(monkeypatch: pytest.MonkeyPatch, setup: dict[str, Any]) -
     import uvicorn
 
     calls: list[dict[str, Any]] = []
-    for var in ("RIFT_DATABASE_URL", "RIFT_MODEL_PATH"):  # restored after the test
-        monkeypatch.delenv(var, raising=False)
+    for var in ("RIFT_DATABASE_URL", "RIFT_MODEL_PATH"):
+        # setenv records the variable's state (set or not), so undo restores it; delenv
+        # on an unset variable records nothing and the values serve sets would leak.
+        monkeypatch.setenv(var, "")
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append({"app": app, **kw}))
     assert cli.main(["serve", "--port", "8123", "--model", str(setup["model"]), "--database-url", setup["url"]]) == 0  # fmt: skip
     assert calls[0]["port"] == 8123

@@ -210,14 +210,15 @@ written first and served as is (Ariadne binds resolvers to it).
 
 ```bash
 make stack       # Postgres, the MLflow server (:5000), a synthetic file loaded, the model trained, the API (:8000)
-make loadtest    # 60 s of Locust, 100 users, from inside the compose network
+make loadtest    # 60 s of Locust, 100 users (USERS=...), from inside the compose network
 ```
 
 `make stack` runs the steps in `compose.yaml`'s header: start Postgres and the MLflow
 server, migrate, load a file, train the model (it logs to the MLflow server, which keeps the
 runs and their artifacts, so the UI at http://127.0.0.1:5000 shows the model files and
-calibration plots), then start the API with 4 workers. For real data, put the year's CSV in
-`data/raw/` and run the `load` step on it instead of the fixture. One image serves the CLI
+calibration plots), then (re)start the API with 4 workers, which loads the model at start.
+For real data, put the year's CSV in `data/raw/`, run `docker compose run --rm cli load
+/data/raw/<file>.csv`, then `make stack` again to re-train and restart the API. One image serves the CLI
 and the API (1.02 GB, most of it scikit-learn, LightGBM and pandas). CI runs the same stack
 and queries it.
 

@@ -6,7 +6,10 @@
 #   docker compose run --rm cli migrate
 #   docker compose run --rm cli load /data/raw/<file>.csv
 #   docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
-#   docker compose up -d --wait api      # http://127.0.0.1:8000/graphql, MLflow on :5000
+#   docker compose up -d --wait --force-recreate api   # the API loads the model at start
+#
+# The CLI container reads ./data (read-only); `make stack` writes its synthetic file inside
+# the container, so nothing on the host needs to be writable by the container's user.
 #
 # Ports are published on 127.0.0.1 only. Postgres is on host port 5433, so a Postgres
 # already on 5432 can stay. The tests use a second database, rift_test, created on first start.
@@ -47,6 +50,7 @@ services:
       --backend-store-uri sqlite:////mlflow/mlflow.db
       --artifacts-destination /mlflow/artifacts
       --allowed-hosts "mlflow:5000,127.0.0.1:5000,localhost:5000"
+    # --allowed-hosts blocks DNS rebinding; publishing on another host port means adding it there.
     ports:
       - "127.0.0.1:5000:5000"
     volumes:
@@ -59,6 +63,8 @@ services:
 
   api:
     <<: *app
+    # Each worker has its own pool (10 + 10 overflow): 4 workers can hold 80 of Postgres's
+    # 100 connections. More workers need smaller pools or PgBouncer.
     command: ["serve", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
     ports:
       - "127.0.0.1:8000:8000"
@@ -74,19 +80,21 @@ services:
     <<: *app
     profiles: [tools]
     volumes:
-      - ./data:/data
+      - ./data:/data:ro
       - models:/models
 
   # The load test, from inside the compose network (make loadtest).
+  # The committed results' exact commands are in docs/results/README.md.
   locust:
     image: locustio/locust:2.48.0
     profiles: [tools]
+    user: root  # writes to the bind-mounted loadtest/out whatever the host user's id
     command: >-
       -f /mnt/locust/locustfile.py --headless --host http://api:8000
-      --users 20 --spawn-rate 5 --run-time 60s --csv /out/locust-s17 --only-summary
+      --users ${USERS:-100} --spawn-rate 20 --run-time 60s --csv /out/locust --only-summary
     volumes:
       - ./loadtest:/mnt/locust:ro
-      - ./docs/results:/out
+      - ./loadtest/out:/out
     depends_on:
       api:
         condition: service_healthy
