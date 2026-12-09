@@ -5,9 +5,10 @@ One row per game, from blue's side: blue's gold, XP, CS and kill difference agai
 intercept carries blue's advantage, and a red-side question is answered by flipping the
 differences and taking 1 - p (`win_probability`).
 
-The split is by time, never at random: games are ordered by patch (then date), and the
+The split is by time, never at random: patches are ordered by their first game, and the
 latest patches holding at least `test_share` of the games are the test set. A model
-trained on later patches than it is tested on would see the meta it is asked about.
+trained on later patches than it is tested on would see the meta it is asked about. The
+model is chosen on a validation split of the training patches, never on the test set.
 
 Two models: a standardized logistic regression (the baseline) and LightGBM. Both report
 log loss, Brier score and ROC AUC on the test set, and a calibration table (predicted vs
@@ -27,6 +28,7 @@ import pandas as pd
 from sqlalchemy import Engine, text
 
 FEATURES = ("gold_diff_15", "xp_diff_15", "cs_diff_15", "kill_diff_15")
+EXPERIMENT = "win-probability-15"
 
 GAMES_SQL = """
 select
@@ -69,28 +71,24 @@ class Split:
 
 
 def time_split(games: pd.DataFrame, test_share: float = 0.2) -> Split:
-    """The latest patches that hold at least `test_share` of the games are the test set.
+    """The patches that started last and hold at least `test_share` of the games are the
+    test set; a patch is never split between train and test.
 
-    Patches are ordered by (major, minor), and by their first game when the patch isn't
-    N.N; a game without a patch is ordered by its date among them. A patch is never split
-    between train and test.
+    Patches are ordered by their first game, so a patch named in any style ("14.10",
+    "25.S1.1") sits where it was played, and 14.10 comes after 14.9 because it was played
+    later. Games without a patch can't be placed and must be left out by the caller.
     """
     if not 0 < test_share < 1:
         raise ValueError(f"test_share must be between 0 and 1, not {test_share}")
-    g = games.assign(patch=games["patch"].fillna("unknown"))
-    first = g.groupby("patch")["game_date"].min()
-    order = (
-        g.groupby("patch")[["major", "minor"]]
-        .first()
-        .assign(first_game=first)
-        .sort_values(["major", "minor", "first_game"], na_position="last")
-        .index.tolist()
-    )
-    counts = g["patch"].value_counts()
+    if games["patch"].isna().any():
+        raise ValueError("games without a patch can't be placed in time; drop them first")
+    first = games.groupby("patch")["game_date"].min().sort_values(kind="stable")
+    order = first.index.tolist()
+    counts = games["patch"].value_counts()
     test_patches: list[str] = []
     held_out = 0
     for patch in reversed(order):  # newest first, until the share is reached
-        if held_out >= test_share * len(g):
+        if held_out >= test_share * len(games):
             break
         test_patches.append(patch)
         held_out += int(counts[patch])
@@ -99,10 +97,10 @@ def time_split(games: pd.DataFrame, test_share: float = 0.2) -> Split:
             f"can't hold out {test_share:.0%} of the games without using every patch "
             f"({len(order)} patch(es)); load more patches or lower test_share"
         )
-    is_test = g["patch"].isin(test_patches)
+    is_test = games["patch"].isin(test_patches)
     return Split(
-        train=g[~is_test].reset_index(drop=True),
-        test=g[is_test].reset_index(drop=True),
+        train=games[~is_test].reset_index(drop=True),
+        test=games[is_test].reset_index(drop=True),
         train_patches=[p for p in order if p not in test_patches],
         test_patches=list(reversed(test_patches)),
     )
@@ -168,7 +166,10 @@ class TrainResult:
     test_patches: list[str]
     test_blue_win_rate: float
     baseline: dict[str, Any]  # always predict the training set's blue win rate
-    models: dict[str, dict[str, Any]] = field(default_factory=dict)
+    games_without_patch: int = 0  # left out: they can't be placed in time
+    validation_patches: list[str] = field(default_factory=list)
+    validation_log_loss: dict[str, float] = field(default_factory=dict)  # what chose the model
+    models: dict[str, dict[str, Any]] = field(default_factory=dict)  # test scores
     chosen: str = ""
     mlflow_run_ids: dict[str, str] = field(default_factory=dict)
 
@@ -180,13 +181,24 @@ def train(
     tracking_uri: str | None = None,
     seed: int = 15,
 ) -> TrainResult:
-    """Fit both models on the older patches, score them on the newest, log each to MLflow,
-    and save the one with the lower test log loss to out_dir/win15.joblib (with its
-    metadata in win15.json)."""
-    games = load_games(engine)
+    """Choose a model, then score it, without the test set touching the choice:
+
+    1. split off the newest patches as the test set (`time_split`);
+    2. split the training patches the same way again; fit both models on the older part
+       and choose the one with the lower log loss on the newer part (validation);
+    3. refit both on all training patches, score both on the test set, log each to MLflow,
+       and save the chosen one to out_dir/win15.joblib (its metadata in win15.json).
+    """
+    loaded = load_games(engine)
+    games = loaded.dropna(subset=["patch"]).reset_index(drop=True)
     if len(games) < 50:
-        raise ValueError(f"only {len(games)} complete games loaded; training needs at least 50")
+        n = len(games)
+        raise ValueError(f"only {n} complete games with a patch; training needs at least 50")
     split = time_split(games, test_share)
+    inner = time_split(split.train, test_share)
+    for part, rows in (("training", split.train), ("validation", inner.test), ("test", split.test)):
+        if rows["blue_win"].nunique() < 2:
+            raise ValueError(f"the {part} games have only one result; load more games")
     X_train, y_train = split.train[list(FEATURES)], split.train["blue_win"].to_numpy()
     X_test, y_test = split.test[list(FEATURES)], split.test["blue_win"].to_numpy()
     base_rate = float(y_train.mean())
@@ -198,20 +210,28 @@ def train(
         test_patches=split.test_patches,
         test_blue_win_rate=round(float(y_test.mean()), 4),
         baseline=evaluate(y_test, np.full(len(y_test), base_rate)),
+        games_without_patch=len(loaded) - len(games),
+        validation_patches=inner.test_patches,
     )
     out_dir.mkdir(parents=True, exist_ok=True)
+    X_inner, y_inner = inner.train[list(FEATURES)], inner.train["blue_win"].to_numpy()
+    for name, model in make_models(seed).items():
+        model.fit(X_inner, y_inner)
+        p = model.predict_proba(inner.test[list(FEATURES)])[:, 1]
+        scores = evaluate(inner.test["blue_win"].to_numpy(), p)
+        result.validation_log_loss[name] = scores["log_loss"]
+    result.chosen = min(result.validation_log_loss, key=lambda n: result.validation_log_loss[n])
     fitted = {}
     for name, model in make_models(seed).items():
         model.fit(X_train, y_train)
-        p = model.predict_proba(X_test)[:, 1]
-        result.models[name] = evaluate(y_test, p)
+        result.models[name] = evaluate(y_test, model.predict_proba(X_test)[:, 1])
         fitted[name] = model
-    result.chosen = min(result.models, key=lambda n: result.models[n]["log_loss"])
     meta = {
         "model": result.chosen,
         "features": list(FEATURES),
         "point_of_view": "blue",
         "trained_on_patches": split.train_patches,
+        "chosen_on_validation_patches": inner.test_patches,
         "test_patches": split.test_patches,
         "test_metrics": {
             k: v for k, v in result.models[result.chosen].items() if k != "calibration"
@@ -274,7 +294,14 @@ def _log_to_mlflow(
     import mlflow
 
     mlflow.set_tracking_uri(tracking_uri)
-    mlflow.set_experiment("win-probability-15")
+    if mlflow.get_experiment_by_name(EXPERIMENT) is None:
+        # Artifacts next to a SQLite store, not in ./mlruns of whatever folder this runs in.
+        where = None
+        if tracking_uri.startswith("sqlite:///"):
+            db_file = Path(tracking_uri.removeprefix("sqlite:///")).resolve()
+            where = (db_file.parent / "mlruns").as_uri()
+        mlflow.create_experiment(EXPERIMENT, artifact_location=where)
+    mlflow.set_experiment(EXPERIMENT)
     ids = {}
     for name, model in fitted.items():
         with mlflow.start_run(run_name=name) as run:
@@ -293,6 +320,7 @@ def _log_to_mlflow(
             scores = {k: m[k] for k in ("log_loss", "brier", "roc_auc", "accuracy")}
             mlflow.log_metrics({k: v for k, v in scores.items() if v is not None})
             mlflow.log_metric("baseline_log_loss", result.baseline["log_loss"])
+            mlflow.log_metric("validation_log_loss", result.validation_log_loss[name])
             mlflow.log_dict({"calibration": m["calibration"]}, "calibration.json")
             mlflow.log_artifact(str(out_dir / "calibration.png"))
             path = out_dir / f"{name}.joblib"

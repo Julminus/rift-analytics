@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from rift_analytics import cli, etl, model
 from rift_analytics.fixture import write_csv
@@ -33,8 +33,8 @@ def games_frame(patches: list[str], per_patch: int = 10) -> pd.DataFrame:
 
 
 def test_time_split_holds_out_the_newest_patches_whole() -> None:
-    # Listed out of order, and 14.10 must sort after 14.9.
-    g = games_frame(["14.10", "14.2", "14.9", "14.1", "14.3"])
+    # Played in this order; the rows are shuffled, and 14.10 must come after 14.9.
+    g = games_frame(["14.1", "14.2", "14.3", "14.9", "14.10"]).sample(frac=1, random_state=1)
     split = model.time_split(g, test_share=0.2)
     assert split.test_patches == ["14.10"]
     assert split.train_patches == ["14.1", "14.2", "14.3", "14.9"]
@@ -48,12 +48,20 @@ def test_time_split_takes_patches_until_the_share_is_reached() -> None:
     assert len(split.test) / (len(split.test) + len(split.train)) >= 0.3
 
 
-def test_time_split_orders_odd_patches_by_date() -> None:
-    g = games_frame(["14.1", "14.2", "25.S1.1"])
-    g.loc[g["patch"] == "14.2", "patch"] = None  # a game without a patch
-    split = model.time_split(g, test_share=0.2)
-    assert split.test_patches == ["25.S1.1"]
-    assert "unknown" in split.train_patches
+def test_time_split_places_any_patch_name_by_its_games() -> None:
+    # An odd name with the oldest games stays in training; the test set is never older.
+    split = model.time_split(games_frame(["25.S1.1", "15.2", "15.3", "15.4", "15.5"]), 0.2)
+    assert split.test_patches == ["15.5"]
+    assert split.train["game_date"].max() < split.test["game_date"].min()
+    newest = model.time_split(games_frame(["15.2", "15.3", "25.S1.1"]), 0.2)
+    assert newest.test_patches == ["25.S1.1"]
+
+
+def test_time_split_refuses_games_without_a_patch() -> None:
+    g = games_frame(["1.1", "1.2", "1.3"])
+    g.loc[0, "patch"] = None
+    with pytest.raises(ValueError, match="games without a patch"):
+        model.time_split(g, 0.2)
 
 
 @pytest.mark.parametrize("share", [0, 1, -0.5, 1.5])
@@ -86,6 +94,8 @@ def trained(pg: Engine, tmp_path: Path) -> tuple[Engine, Path, model.TrainResult
     path = tmp_path / "games.csv"
     write_csv(path, 400, seed=31)
     etl.load(pg, etl.prepare(etl.read_csv(path)))
+    with pg.begin() as conn:  # one game without a patch, which training must leave out
+        conn.execute(text("update fact_game set patch_key = null where gameid = (select min(gameid) from fact_game)"))  # fmt: skip
     uri = "sqlite:///" + (tmp_path / "mlruns.db").as_posix()
     result = model.train(pg, tmp_path / "models", tracking_uri=uri)
     return pg, tmp_path, result
@@ -113,8 +123,12 @@ def test_load_games_matches_the_csv(pg: Engine, tmp_path: Path) -> None:
 def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> None:
     _, tmp, result = trained
     assert result.train_games + result.test_games == result.games
+    assert result.games_without_patch == 1  # the fixture removed one game's patch
     assert set(result.train_patches).isdisjoint(result.test_patches)
-    assert result.chosen == min(result.models, key=lambda n: result.models[n]["log_loss"])
+    # Chosen on validation patches inside the training patches, never on the test set.
+    assert set(result.validation_patches) < set(result.train_patches)
+    assert set(result.validation_log_loss) == set(result.models)
+    assert result.chosen == min(result.validation_log_loss, key=lambda n: result.validation_log_loss[n])  # fmt: skip
     for metrics in result.models.values():
         # The synthetic winner depends on the gold lead, so both models must beat the base rate.
         assert metrics["log_loss"] < result.baseline["log_loss"]
@@ -133,7 +147,12 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
     assert set(runs["run_id"]) == set(result.mlflow_run_ids.values())
     chosen = runs[runs["tags.chosen"] == "true"]
     assert chosen["tags.mlflow.runName"].tolist() == [result.chosen]
-    assert float(chosen["metrics.log_loss"].iloc[0]) == result.models[result.chosen]["log_loss"]
+    for _, run in runs.iterrows():
+        name = run["tags.mlflow.runName"]
+        assert float(run["metrics.log_loss"]) == result.models[name]["log_loss"]
+        assert float(run["metrics.validation_log_loss"]) == result.validation_log_loss[name]
+        # Artifacts beside the test's own store, not in ./mlruns of the working directory.
+        assert run["artifact_uri"].startswith((tmp / "mlruns").as_uri())
     artifacts = {a.path for a in mlflow.MlflowClient().list_artifacts(chosen["run_id"].iloc[0], "model")}  # fmt: skip
     assert artifacts == {f"model/{result.chosen}.joblib"}
 
@@ -148,7 +167,8 @@ def test_win_probability(trained: tuple[Engine, Path, model.TrainResult]) -> Non
     p = model.win_probability
     assert p(m, "Blue", ahead) > p(m, "Blue", even) > p(m, "Blue", behind)
     # Red with a lead is blue with the same deficit, seen from the other side.
-    assert p(m, "Red", ahead) == pytest.approx(1 - p(m, "Blue", behind))
+    blue_behind = float(m.predict_proba(pd.DataFrame([behind])[list(model.FEATURES)])[0, 1])
+    assert p(m, "Red", ahead) == pytest.approx(1 - blue_behind)
     assert 0 < p(m, "Red", behind) < 0.5 < p(m, "Red", ahead) < 1
     with pytest.raises(ValueError, match="side must be"):
         p(m, "Purple", even)
@@ -175,3 +195,26 @@ def test_train_command(pg: Engine, tmp_path: Path, capsys: pytest.CaptureFixture
     line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert set(line) == {"test_games", "chosen", "logistic_regression", "lightgbm"}
     assert json.loads(report.read_text(encoding="utf-8"))["chosen"] == line["chosen"]
+
+
+@pytest.mark.postgres
+def test_train_needs_both_results(pg: Engine, tmp_path: Path) -> None:
+    path = tmp_path / "games.csv"
+    write_csv(path, 200, seed=34)
+    raw = pd.read_csv(path)
+    raw["result"] = (raw["side"] == "Blue").astype(int)  # blue always wins
+    etl.load(pg, etl.prepare(raw))
+    with pytest.raises(ValueError, match="have only one result"):
+        model.train(pg, tmp_path)
+
+
+def test_train_without_the_extra_explains(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    import sys
+
+    import rift_analytics
+
+    # As if the extra weren't installed: the import fails (and nothing trains).
+    monkeypatch.delattr(rift_analytics, "model", raising=False)
+    monkeypatch.setitem(sys.modules, "rift_analytics.model", None)
+    assert cli.main(["train"]) == 1
+    assert "train needs the [model] extra" in capsys.readouterr().err
