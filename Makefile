@@ -23,8 +23,8 @@ help:
 	@echo "notebook   re-run notebooks/eda.ipynb on what is loaded"
 	@echo "train      fit the 15-minute win-probability models; MLflow in mlruns.db, model in models/"
 	@echo "serve      the GraphQL API at http://127.0.0.1:8000/graphql (explorer in a browser)"
-	@echo "stack      everything in Docker on a synthetic file: Postgres, MLflow (:5000), the API (:8000)"
-	@echo "           (re-run it after loading other data: it re-trains and restarts the API)"
+	@echo "stack      everything in Docker: Postgres, MLflow (:5000), the API (:8000), on a synthetic"
+	@echo "           file, or on FILE=<a CSV in data/raw/> (use a fresh database for real data)"
 	@echo "loadtest   60 s of Locust (USERS=100) against the stack's API; CSVs in loadtest/out/"
 	@echo "docker     build the CLI image"
 	@echo "measure    time the load on synthetic data into docs/results/load-s13.json"
@@ -77,17 +77,19 @@ train:
 serve:
 	uv run rift-analytics serve
 
-# Recipes run under sh; on Windows use Git Bash, where MSYS_NO_PATHCONV keeps /data paths as is.
+# FILE: a CSV in data/raw/ to load; without it, a synthetic file made inside the container.
+FILE ?=
+STACK_LOAD = $(if $(FILE),rift-analytics load /data/raw/$(FILE),rift-analytics fixture --games 2000 --seed 14 --out /tmp/f.csv && rift-analytics load /tmp/f.csv)
 stack:
 	docker compose up -d --wait postgres mlflow
 	docker compose run --rm cli migrate
-	docker compose run --rm --entrypoint sh cli -c "rift-analytics fixture --games 2000 --seed 14 --out /tmp/f.csv && rift-analytics load /tmp/f.csv"
+	docker compose run --rm --entrypoint sh cli -c "$(STACK_LOAD)"
 	docker compose run --rm cli train --tracking-uri http://mlflow:5000 --out /models
 	docker compose up -d --wait --force-recreate api
 
-USERS ?= 100
+export USERS ?= 100
 loadtest:
-	USERS=$(USERS) docker compose run --rm locust
+	docker compose run --rm locust
 
 docker:
 	docker build -t rift-analytics:dev .

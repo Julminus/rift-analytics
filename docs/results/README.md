@@ -19,7 +19,9 @@ below. All runs were on one Windows 11 PC, with Postgres 17.7 in Docker Desktop.
   API container, on the 2,000-game synthetic load (`fixture --games 2000 --seed 14`), 60 s
   each, `loadtest/locustfile.py` as committed with them:
   - 20 users, 1 worker: `--users 20 --spawn-rate 5 --run-time 60s`;
-  - 100 users, 1 worker: `--users 100 --spawn-rate 20 --run-time 60s`;
-  - 100 users, 4 workers (the API's `--workers 4`): the same.
+  - 100 users, 1 worker: `--users 100 --spawn-rate 20 --run-time 60s`, given by hand to
+    `docker compose run --rm locust -f /mnt/locust/locustfile.py --headless --host
+    http://api:8000 ...` (compose.yaml's own command still had 20 users then);
+  - 100 users, 4 workers (the API's `--workers 4`): the same command.
   `make loadtest` runs the last one (`USERS=` changes the users) and writes its CSVs to
   `loadtest/out/`, which is git-ignored, so a re-run doesn't overwrite these.
