@@ -1,0 +1,38 @@
+# Local Postgres for the star schema, and the CLI image to load it.
+#   docker compose up -d --wait postgres
+#   docker compose run --rm cli migrate
+#   docker compose run --rm cli load /data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
+# Host port 5433, so a Postgres already on 5432 can stay. The tests use a second
+# database, rift_test, created on first start.
+services:
+  postgres:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_USER: rift
+      POSTGRES_PASSWORD: rift  # local only; published on 127.0.0.1
+      POSTGRES_DB: rift
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rift -d rift"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  cli:
+    build: .
+    image: rift-analytics:dev
+    profiles: [tools]  # not started by `up`; used with `docker compose run`
+    environment:
+      RIFT_DATABASE_URL: postgresql+psycopg://rift:rift@postgres:5432/rift
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,70 @@
+"""rift-analytics: get Oracle's Elixir data and load it into the Postgres star schema."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import asdict
+from pathlib import Path
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from rift_analytics import db, etl, fixture
+from rift_analytics.oracles_elixir import DRIVE_IDS, FetchError, fetch_year
+
+DEFAULT_RAW = Path("data/raw")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "fetch":
+            for year in args.years:
+                print(f"wrote {fetch_year(year, args.out)}")
+        elif args.command == "fixture":
+            n = fixture.write_csv(args.out, args.games, args.seed)
+            print(f"wrote {n} rows ({args.games} games) to {args.out}")
+        elif args.command == "migrate":
+            db.migrate(args.database_url)
+            print("schema is at the latest migration")
+        elif args.command == "load":
+            engine = db.engine(args.database_url)
+            for path in args.paths:
+                result = etl.load(engine, etl.prepare(etl.read_csv(path)))
+                print(json.dumps({"file": path.name, **asdict(result)}))
+    except (FetchError, etl.LoadError, OSError, SQLAlchemyError) as exc:
+        hint = ""
+        if isinstance(exc, SQLAlchemyError):
+            hint = " (is Postgres up and migrated? `make db` then `rift-analytics migrate`)"
+        print(f"error: {exc}{hint}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="rift-analytics", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    url_help = "SQLAlchemy URL (default: $RIFT_DATABASE_URL, else the compose.yaml Postgres)"
+
+    p = sub.add_parser("fetch", help="download yearly Oracle's Elixir CSVs into data/raw")
+    p.add_argument("years", nargs="+", type=int, choices=sorted(DRIVE_IDS), metavar="YEAR")
+    p.add_argument("--out", type=Path, default=DEFAULT_RAW)
+
+    p = sub.add_parser("fixture", help="write a synthetic CSV in the Oracle's Elixir layout")
+    p.add_argument("--games", type=int, default=200)
+    p.add_argument("--seed", type=int, default=13)
+    p.add_argument("--out", type=Path, default=DEFAULT_RAW / "fixture.csv")
+
+    p = sub.add_parser("migrate", help="create or upgrade the star schema (alembic upgrade head)")
+    p.add_argument("--database-url", help=url_help)
+
+    p = sub.add_parser("load", help="load CSVs into the star schema (re-runnable)")
+    p.add_argument("paths", nargs="+", type=Path)
+    p.add_argument("--database-url", help=url_help)
+    return parser
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
