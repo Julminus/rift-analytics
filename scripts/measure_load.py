@@ -112,7 +112,7 @@ def main() -> None:
         },
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     shown = ("games", "csv_rows", "median", "end_to_end_s", "csv_rows_per_s", "database_mb")
     print(json.dumps({k: result[k] for k in shown}))
 

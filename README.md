@@ -1,1 +1,216 @@
 # rift-analytics
+
+League of Legends pro-match analytics on [Oracle's Elixir](https://oracleselixir.com) data.
+So far it has a PostgreSQL star schema and an idempotent loader for the yearly match CSVs.
+SQL analytics, a 15-minute win-probability model and a GraphQL API come next (see
+[What's next](#whats-next)).
+
+[![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
+![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
+![PostgreSQL 17](https://img.shields.io/badge/postgres-17-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+> **Status:** session 1 of 6 (the data layer). The real Oracle's Elixir files could not be
+> downloaded while this was built: Google Drive answered "Quota exceeded" for every year
+> tried. The numbers below come from a synthetic file in the same layout and from a 36-game
+> extract of the real 2024 file. They describe the loader, not League of Legends.
+
+## Results
+
+All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
+[`docs/results/load-s13.json`](docs/results/load-s13.json).
+
+| What | Number |
+|---|---|
+| A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 64 MB | loaded in **9.9 s** end to end (median of 3): 0.3 s to read, 1.0 s to validate and split, 8.6 s to write |
+| Rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.6 MB of database |
+| Loading the same file again | **8.96 s**, and every table's row count is unchanged (the script asserts it) |
+| `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file |
+| The same write from a container on the compose network | 4.3 s (about half the host time is Docker Desktop's port forwarding) |
+| A 36-game extract of the real 2024 file (432 rows; not in this repo) | loaded with 0 games and 0 rows dropped |
+| Tests | 56, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+
+## The schema
+
+```mermaid
+erDiagram
+    fact_game }o--|| dim_team : "team_key, opponent_team_key"
+    fact_game }o--|| dim_league : league_key
+    fact_game }o--o| dim_patch : patch_key
+    fact_game }o--o| dim_champion : "ban1..ban5_champion_key"
+    fact_player_game }o--|| fact_game : "gameid, side"
+    fact_player_game }o--o| dim_player : player_key
+    fact_player_game }o--|| dim_team : team_key
+    fact_player_game }o--|| dim_champion : champion_key
+
+    fact_game {
+        text gameid PK
+        text side PK "Blue or Red"
+        bool result
+        int golddiffat15
+        int dragons
+        int towers
+        timestamp game_date
+    }
+    fact_player_game {
+        text gameid PK
+        smallint participantid PK "1-10"
+        text position "top jng mid bot sup"
+        int kills
+        int golddiffat15
+    }
+    dim_team {
+        int team_key PK
+        text team_id UK
+        text team_name
+        timestamp last_seen
+    }
+    dim_player {
+        int player_key PK
+        text player_id UK
+        text player_name
+        timestamp last_seen
+    }
+    dim_patch {
+        int patch_key PK
+        text patch UK
+        smallint major
+        smallint minor
+    }
+    dim_league {
+        int league_key PK
+        text league_name UK
+    }
+    dim_champion {
+        int champion_key PK
+        text champion_name UK
+    }
+```
+
+- **`fact_game`**: one row per team per game (grain: `gameid` + `side`). Both teams of a
+  game are rows, so "blue-side win rate" or "a team's games" is a filter, not a `CASE` over
+  `blue_*` and `red_*` columns. It holds the team's end-of-game stats (kills, objectives,
+  gold, vision), its 10- and 15-minute state (gold, XP and CS, and their differences
+  against the opponent) and its five bans.
+- **`fact_player_game`**: one row per player per game (grain: `gameid` + `participantid`),
+  with a foreign key to its team's `fact_game` row.
+- **Dimensions**: an integer surrogate key plus the source's own id as a unique natural
+  key, so a reload finds the existing row.
+
+The tables are SQLAlchemy Core tables in
+[`src/rift_analytics/schema.py`](src/rift_analytics/schema.py). The Alembic migration in
+`src/rift_analytics/migrations/` creates them, and a test checks the two agree.
+
+## Quickstart
+
+Needs [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+uv sync
+docker compose up -d --wait postgres     # Postgres 17 on 127.0.0.1:5433
+uv run rift-analytics migrate            # create the star schema
+uv run rift-analytics fetch 2026         # into data/raw/ (or: uv run rift-analytics fixture)
+uv run rift-analytics load data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
+```
+
+`load` prints one JSON line per file: games and rows written, and every game or row it
+dropped, by reason. Run it again on the same file and nothing changes.
+
+If `fetch` reports Google Drive's download quota, download the year's CSV by hand from
+<https://oracleselixir.com/tools/downloads> into `data/raw/`. `uv run rift-analytics fixture
+--games 2000` writes a synthetic file in the same layout instead (fictional leagues, teams
+and players).
+
+Other commands: `make test` (needs `make db`; without it the Postgres tests skip),
+`make lint`, `make typecheck`, `make measure`. Without uv, the CLI also runs in Docker:
+`docker compose run --rm cli migrate`, then `docker compose run --rm cli load
+/data/raw/<file>.csv` (in Git Bash, prefix it with `MSYS_NO_PATHCONV=1`).
+
+## The data
+
+Oracle's Elixir publishes one CSV per year of professional games from many leagues, 12 rows
+per game: one per player (`participantid` 1-10) and one per team (100 for blue, 200 for
+red). Since 2024 the files stop at 15 minutes; earlier years also have 20- and 25-minute
+columns, which this schema doesn't load. About one game in ten is `partial`: it lacks the
+timeline columns and sometimes player ids.
+
+The data belongs to Oracle's Elixir (by Tim Sevenhuysen). This repository does not
+redistribute it (`data/` is git-ignored); read the site's terms before you publish anything
+built on it. The test fixture, `tests/fixtures/oe_sample.csv`, is synthetic: 24 made-up
+games generated by `rift-analytics fixture --games 24`.
+
+## How it works
+
+1. **Read** ([`etl.read_csv`](src/rift_analytics/etl.py)): only the columns the schema
+   uses. Ids, names and the patch are read as text, because as a number patch `14.10` would
+   become `14.1` and sort before `14.2`. A file without one of the 12 required columns is
+   refused; any missing metric column loads as null and is listed in the output.
+2. **Validate and split** (`etl.prepare`, no database needed): a game loads only with
+   exactly one blue and one red team row, two different teams, a league and a date. Any
+   other game is dropped whole, never half-loaded, and counted under its reason. Player rows
+   need a position, a participant id from 1 to 10 and a champion; a duplicate participant
+   keeps the last row.
+3. **Load** (`etl.load`), in one transaction: insert new dimension values, update team and
+   player names, delete the facts of every game in the file (the player rows go with them,
+   `ON DELETE CASCADE`) and `COPY` them in again. A load that fails rolls back completely.
+
+## Design decisions and trade-offs
+
+- **Delete and reinsert per game, not an upsert of every column.** Re-running a file gives
+  the same rows. A corrected file also removes rows the source dropped, which an upsert
+  would keep. Games not in the file are untouched, so yearly files can be loaded in any
+  order. The cost is rewriting a file's games on every run (8.96 s for 10,000).
+- **Names come from the latest game.** `dim_team` and `dim_player` keep a `last_seen` date,
+  and an update only applies when the incoming game is at least as recent. Loading 2025
+  after 2026 doesn't rename a team back to its old name. It is a type-1 dimension: the old
+  name isn't kept.
+- **A row without a source id is keyed by its name** (`name:<teamname>`). That keeps
+  partial games. If the same player later gets an id, they become two `dim_player` rows.
+  A player row with neither id nor name loads with a null `player_key`.
+- **Bans are five foreign-key columns on `fact_game`**, not a bridge table: a game has at
+  most five per team and nothing else describes a ban. Ban rates unpivot them with a
+  `VALUES` list (planned for the SQL session).
+- **`COPY`, through the same connection as the transaction.** psycopg's `executemany` sent
+  100,000 player rows as 100,000 statements. `COPY` streams them (17.37 s → 8.59 s). The
+  values are converted to nullable integer types first, because `COPY` rejects `12.0` for an
+  integer column, which a plain pandas `map` produces once a value is missing.
+- **The tests use real Postgres.** The loader relies on `ON CONFLICT`, `COPY`, `CASCADE` and
+  CHECK constraints, which SQLite would only imitate. CI starts a Postgres 17 service and
+  sets `RIFT_REQUIRE_POSTGRES=1`, so a broken database fails the build instead of skipping
+  the tests.
+- **The migrations ship inside the package**, so `rift-analytics migrate` works from an
+  installed wheel or the Docker image without the source tree.
+
+## How this was built
+
+[Claude Code](https://claude.com/claude-code), Anthropic's coding agent running Claude Opus,
+wrote this repository from a written plan (not in the repository). Session S13, the data
+layer, ran on 2026-12-09 in a Claude Code session started by hand in the evening, at the
+repository owner's request. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
+and was made under the owner's git identity.
+
+**What Claude wrote:** the code, the tests, the synthetic fixture and its generator, the
+migration, the CI workflow, `compose.yaml`, the Dockerfile and this README.
+
+**What checked it:** before each commit, the staged files were exported to an empty folder,
+installed from the lockfile and run through ruff, mypy (strict) and pytest against
+Postgres (`scripts/verify_staged.sh`); CI runs the same on Python 3.11 to 3.13 and loads the
+fixture twice through `docker compose`.
+
+**What still needs a person:** loading a real Oracle's Elixir year (the download was
+refused, see the status note), and reading the loader's dropped-row counts on it.
+
+## What's next
+
+1. SQL analytics: champion pick, ban and win rates by patch, early-game gold profiles, side
+   win rates and comeback games, as commented queries in `sql/`.
+2. A win-probability model from the 15-minute state, with a time-based split by patch and
+   a calibration plot. The 2024+ files have gold, XP, CS and kills at 15 minutes but not
+   dragons, heralds or towers at 15, so the model can only use the former.
+3. A GraphQL API (FastAPI and Ariadne) over the schema and the model, then a load test and
+   an analyst's write-up.
+
+## License
+
+MIT for the code ([LICENSE](LICENSE)). The match data is Oracle's Elixir's and isn't
+included.
