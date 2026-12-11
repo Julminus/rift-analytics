@@ -1,0 +1,450 @@
+"""The numbers and charts behind ANALYSIS.md, from whatever year is loaded.
+
+    RIFT_DATABASE_URL=... uv run python scripts/analysis_s18.py \
+        --json docs/results/analysis-s18.json --img docs/img
+
+Every number ANALYSIS.md quotes comes from the JSON this writes; the charts go to
+docs/img/s18-*.png. One row per complete game, from blue's point of view (as the model).
+Intervals are 95%: Wilson for rates, the inverse Hessian for logistic coefficients, and a
+seeded bootstrap for ratios of coefficients.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+from sqlalchemy import create_engine, text
+
+Z = 1.959963984540054
+MIN_LEAGUE_GAMES = 250  # leagues with fewer games get intervals too wide to compare
+MIN_COMEBACK_GAMES = 60  # games behind by 2k+ needed before a league's comeback rate is shown
+BOOTSTRAP = 1000
+
+GAMES = """
+select
+    b.gameid,
+    b.game_date,
+    l.league_name as league,
+    p.patch,
+    b.golddiffat15 as gold15,
+    b.xpdiffat15 as xp15,
+    b.csdiffat15 as cs15,
+    b.killsat15 - r.killsat15 as kills15,
+    b.first_dragon::int as blue_first_dragon,
+    b.first_blood::int as blue_first_blood,
+    b.game_length_s,
+    b.playoffs,
+    b.result::int as blue_win
+from fact_game as b
+join fact_game as r on r.gameid = b.gameid and r.side = 'Red'
+join dim_league as l on l.league_key = b.league_key
+left join dim_patch as p on p.patch_key = b.patch_key
+where b.side = 'Blue'
+  and b.data_completeness = 'complete'
+  and b.golddiffat15 is not null and b.xpdiffat15 is not null and b.csdiffat15 is not null
+  and b.killsat15 is not null and r.killsat15 is not null
+  and b.result is not null
+order by b.game_date, b.gameid
+"""
+
+
+def wilson(wins: int, n: int) -> tuple[float, float]:
+    """95% Wilson score interval for wins/n."""
+    if n == 0:
+        return (math.nan, math.nan)
+    p = wins / n
+    centre = (p + Z * Z / (2 * n)) / (1 + Z * Z / n)
+    half = Z * math.sqrt(p * (1 - p) / n + Z * Z / (4 * n * n)) / (1 + Z * Z / n)
+    return (centre - half, centre + half)
+
+
+def logit_fit(
+    X: np.ndarray, y: np.ndarray, iters: int = 50
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Unpenalized logistic regression by Newton's method: (coefficients, standard errors,
+    log likelihood). X must already hold an intercept column."""
+    beta = np.zeros(X.shape[1])
+    for _ in range(iters):
+        p = 1 / (1 + np.exp(-(X @ beta)))
+        hess = X.T @ (X * (p * (1 - p))[:, None])
+        step = np.linalg.solve(hess, X.T @ (y - p))
+        beta += step
+        if np.max(np.abs(step)) < 1e-10:
+            break
+    p = np.clip(1 / (1 + np.exp(-(X @ beta))), 1e-12, 1 - 1e-12)
+    hess = X.T @ (X * (p * (1 - p))[:, None])
+    se = np.sqrt(np.diag(np.linalg.inv(hess)))
+    ll = float(np.sum(y * np.log(p) + (1 - y) * np.log(1 - p)))
+    return beta, se, ll
+
+
+def sigmoid(x: float) -> float:
+    return 1 / (1 + math.exp(-x))
+
+
+def rate(wins: int, n: int) -> dict[str, Any]:
+    lo, hi = wilson(wins, n)
+    return {
+        "games": n,
+        "wins": wins,
+        "rate": round(wins / n, 4) if n else None,
+        "ci95": [round(lo, 4), round(hi, 4)],
+    }
+
+
+def team_rows(g: pd.DataFrame) -> pd.DataFrame:
+    """Each game twice, once from each side (gold lead and result flipped for red)."""
+    blue = pd.DataFrame(
+        {"league": g.league, "gold15": g.gold15, "win": g.blue_win, "length": g.game_length_s}
+    )
+    red = pd.DataFrame(
+        {"league": g.league, "gold15": -g.gold15, "win": 1 - g.blue_win, "length": g.game_length_s}
+    )
+    return pd.concat([blue, red], ignore_index=True)
+
+
+def gold_lead(g: pd.DataFrame) -> dict[str, Any]:
+    """Q1: how much is a 15-minute gold lead worth?"""
+    t = team_rows(g)
+    edges = [
+        -math.inf,
+        -5000,
+        -4000,
+        -3000,
+        -2000,
+        -1000,
+        0,
+        1000,
+        2000,
+        3000,
+        4000,
+        5000,
+        math.inf,
+    ]
+    t["bucket"] = pd.cut(t.gold15, edges, right=False)
+    buckets = []
+    for b, grp in t.groupby("bucket", observed=False):
+        r = rate(int(grp.win.sum()), len(grp))
+        r["from"] = None if math.isinf(b.left) else int(b.left)
+        r["to"] = None if math.isinf(b.right) else int(b.right)
+        buckets.append(r)
+    # One feature, per 1,000 gold, blue's view (the intercept is blue's side edge at even gold).
+    X = np.column_stack([np.ones(len(g)), g.gold15 / 1000])
+    beta, se, _ = logit_fit(X, g.blue_win.to_numpy(float))
+    slope, slope_se = beta[1], se[1]
+    side_neutral = {f"+{k}k": round(sigmoid(slope * k), 4) for k in (1, 2, 3, 5)}
+    # The lead that makes a coin flip a 70% and a 90% favourite, side-neutral.
+    lead_for = {
+        f"{int(p * 100)}%": int(round(math.log(p / (1 - p)) / slope * 1000, -1)) for p in (0.7, 0.9)
+    }
+    return {
+        "team_games": len(t),
+        "buckets": buckets,
+        "per_1000_gold": {
+            "log_odds": round(slope, 4),
+            "ci95": [round(slope - Z * slope_se, 4), round(slope + Z * slope_se, 4)],
+            "odds_ratio": round(math.exp(slope), 3),
+        },
+        "win_prob_side_neutral": side_neutral,
+        "lead_needed_side_neutral": lead_for,
+    }
+
+
+def by_league(g: pd.DataFrame) -> dict[str, Any]:
+    """Q2: is a gold lead worth the same everywhere? Per-league slope, then a likelihood-ratio
+    test of one shared slope against one per league (each league keeps its own intercept)."""
+    counts = g.league.value_counts()
+    leagues = sorted(counts[counts >= MIN_LEAGUE_GAMES].index)
+    sub = g[g.league.isin(leagues)].reset_index(drop=True)
+    y = sub.blue_win.to_numpy(float)
+    gold = (sub.gold15 / 1000).to_numpy()
+    dummies = pd.get_dummies(sub.league).reindex(columns=leagues).to_numpy(float)
+    _, _, ll_shared = logit_fit(np.column_stack([dummies, gold]), y)
+    _, _, ll_each = logit_fit(np.column_stack([dummies, dummies * gold[:, None]]), y)
+    lr = 2 * (ll_each - ll_shared)
+    df = len(leagues) - 1
+    rows = []
+    for lg in leagues:
+        s = sub[sub.league == lg]
+        beta, se, _ = logit_fit(
+            np.column_stack([np.ones(len(s)), s.gold15 / 1000]), s.blue_win.to_numpy(float)
+        )
+        lead = s.gold15
+        ahead = lead.abs() >= 2000
+        leader_won = ((lead > 0) == (s.blue_win == 1))[ahead]
+        rows.append(
+            {
+                "league": lg,
+                "games": len(s),
+                "log_odds_per_1000": round(beta[1], 4),
+                "ci95": [round(beta[1] - Z * se[1], 4), round(beta[1] + Z * se[1], 4)],
+                "win_prob_plus_2k": round(sigmoid(2 * beta[1]), 4),
+                "leader_2k_plus": rate(int(leader_won.sum()), int(ahead.sum())),
+            }
+        )
+    rows.sort(key=lambda r: r["log_odds_per_1000"], reverse=True)
+    return {
+        "min_games": MIN_LEAGUE_GAMES,
+        "leagues": rows,
+        "games": len(sub),
+        "same_slope_test": {
+            "lr_chi2": round(lr, 2),
+            "df": df,
+            "p": float(f"{stats.chi2.sf(lr, df):.3g}"),
+        },
+    }
+
+
+def side(g: pd.DataFrame) -> dict[str, Any]:
+    """Q3: where does blue's edge come from: the first 15 minutes, or after?"""
+    n = len(g)
+    gold = g.gold15
+    mean = gold.mean()
+    sem = gold.std(ddof=1) / math.sqrt(n)
+    even = g[gold.abs() < 500]
+    X = np.column_stack([np.ones(n), gold / 1000, g.xp15 / 1000, g.cs15 / 10, g.kills15])
+    beta, se, _ = logit_fit(X, g.blue_win.to_numpy(float))
+    # Homogeneity across leagues of the blue win rate (leagues with enough games).
+    counts = g.league.value_counts()
+    big = g[g.league.isin(counts[counts >= MIN_LEAGUE_GAMES].index)]
+    table = pd.crosstab(big.league, big.blue_win)
+    chi2, p, dof, _ = stats.chi2_contingency(table)
+    return {
+        "blue_win": rate(int(g.blue_win.sum()), n),
+        "blue_gold15_mean": round(mean, 1),
+        "blue_gold15_ci95": [round(mean - Z * sem, 1), round(mean + Z * sem, 1)],
+        "blue_ahead_at_15": rate(int((gold > 0).sum()), n),
+        "blue_win_even_gold_within_500": rate(int(even.blue_win.sum()), len(even)),
+        "blue_edge_at_equal_state": {
+            "intercept_log_odds": round(beta[0], 4),
+            "ci95": [round(beta[0] - Z * se[0], 4), round(beta[0] + Z * se[0], 4)],
+            "win_prob": round(sigmoid(beta[0]), 4),
+            "note": "blue win probability with every 15-minute difference at zero",
+        },
+        "same_rate_across_leagues": {
+            "chi2": round(chi2, 2),
+            "df": int(dof),
+            "p": float(f"{p:.3g}"),
+            "leagues": int(table.shape[0]),
+        },
+    }
+
+
+def dragon_value(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
+    """Q4: first dragon and first blood, in gold at 15. win ~ gold + first dragon + first blood;
+    each objective's coefficient over gold's, times 1,000. The bootstrap resamples games."""
+    d = g.dropna(subset=["blue_first_dragon", "blue_first_blood"]).reset_index(drop=True)
+    X = np.column_stack([np.ones(len(d)), d.gold15 / 1000, d.blue_first_dragon, d.blue_first_blood])
+    y = d.blue_win.to_numpy(float)
+    beta, se, _ = logit_fit(X, y)
+    rng = np.random.default_rng(seed)
+    boots = []
+    for _ in range(BOOTSTRAP):
+        idx = rng.integers(0, len(d), len(d))
+        b, _, _ = logit_fit(X[idx], y[idx])
+        boots.append([b[2] / b[1] * 1000, b[3] / b[1] * 1000])
+    boots_a = np.array(boots)
+    out: dict[str, Any] = {"games": len(d), "bootstrap": BOOTSTRAP, "seed": seed}
+    for i, name in ((2, "first_dragon"), (3, "first_blood")):
+        lo, hi = np.percentile(boots_a[:, i - 2], [2.5, 97.5])
+        out[name] = {
+            "log_odds": round(beta[i], 4),
+            "ci95": [round(beta[i] - Z * se[i], 4), round(beta[i] + Z * se[i], 4)],
+            "gold_equivalent": int(round(beta[i] / beta[1] * 1000, -1)),
+            "gold_equivalent_ci95": [int(round(lo, -1)), int(round(hi, -1))],
+            "blue_share": round(float(X[:, i].mean()), 4),
+        }
+    # Raw: at even gold (within 500), how often does the first-dragon team win?
+    even = d[d.gold15.abs() < 500]
+    fd_won = even.blue_first_dragon == even.blue_win
+    out["first_dragon_team_wins_at_even_gold"] = rate(int(fd_won.sum()), len(even))
+    return out
+
+
+def comebacks(g: pd.DataFrame) -> dict[str, Any]:
+    """Q5: how often does the team 2,000+ gold behind at 15 win, and how much longer is it?"""
+    behind = g[g.gold15.abs() >= 2000]
+    trailer_won = (behind.gold15 > 0) != (behind.blue_win == 1)
+    lengths = behind.game_length_s / 60
+    by = []
+    for lg, grp in behind.assign(cb=trailer_won).groupby("league"):
+        if len(grp) >= MIN_COMEBACK_GAMES:
+            r = rate(int(grp.cb.sum()), len(grp))
+            r["league"] = lg
+            by.append(r)
+    by.sort(key=lambda r: r["rate"], reverse=True)
+    counts = pd.crosstab(behind.league, trailer_won)
+    counts = counts[counts.sum(axis=1) >= MIN_COMEBACK_GAMES]
+    chi2, p, dof, _ = stats.chi2_contingency(counts)
+    return {
+        "threshold_gold": 2000,
+        "all": rate(int(trailer_won.sum()), len(behind)),
+        "median_minutes_comeback": round(float(lengths[trailer_won].median()), 1),
+        "median_minutes_leader_won": round(float(lengths[~trailer_won].median()), 1),
+        "min_games": MIN_COMEBACK_GAMES,
+        "leagues": by,
+        "same_rate_across_leagues": {
+            "chi2": round(chi2, 2),
+            "df": int(dof),
+            "p": float(f"{p:.3g}"),
+        },
+    }
+
+
+def calibration(model_json: dict[str, Any]) -> dict[str, Any]:
+    """The chosen model's held-out calibration (from `train --json`), each bin with the Wilson
+    interval of its observed rate; a bin is flagged when its mean prediction is outside it."""
+    chosen = model_json["chosen"]
+    bins = []
+    for b in model_json["models"][chosen]["calibration"]:
+        n = b["games"]
+        lo, hi = wilson(round(b["observed"] * n), n)
+        bins.append(
+            {
+                **b,
+                "observed_ci95": [round(lo, 4), round(hi, 4)],
+                "outside": not lo <= b["mean_predicted"] <= hi,
+            }
+        )
+    return {
+        "model": chosen,
+        "test_games": model_json["test_games"],
+        "bins": bins,
+        "bins_outside": sum(b["outside"] for b in bins),
+    }
+
+
+def plots(res: dict[str, Any], img: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    img.mkdir(parents=True, exist_ok=True)
+    caption = f"Oracle's Elixir 2026, {res['data']['games']:,} complete pro games"
+
+    # Gold lead -> win rate, with the one-feature logistic curve.
+    q = res["gold_lead"]
+    xs, ys, lo, hi = [], [], [], []
+    for b in q["buckets"]:
+        mid = (b["from"] if b["from"] is not None else b["to"] - 1000) + 500
+        xs.append(mid)
+        ys.append(b["rate"])
+        lo.append(b["rate"] - b["ci95"][0])
+        hi.append(b["ci95"][1] - b["rate"])
+    fig, ax = plt.subplots(figsize=(7.5, 4.6))
+    grid = np.linspace(-6500, 6500, 200)
+    ax.plot(
+        grid,
+        1 / (1 + np.exp(-q["per_1000_gold"]["log_odds"] * grid / 1000)),
+        color="#9aa0a6",
+        lw=1.5,
+        label="logistic fit, gold only (side-neutral)",
+    )
+    ax.errorbar(
+        xs, ys, yerr=[lo, hi], fmt="o", color="#c8553d", capsize=3, label="observed, 95% CI"
+    )
+    ax.axhline(0.5, color="#ccc", lw=0.8)
+    ax.axvline(0, color="#ccc", lw=0.8)
+    ax.set_xlabel("team's gold difference at 15:00 (1,000-gold buckets; outer ones open)")
+    ax.set_ylabel("win rate")
+    ax.set_title("How much is a 15-minute gold lead worth?")
+    ax.legend(loc="upper left", frameon=False)
+    ax.text(1, -0.16, caption, transform=ax.transAxes, ha="right", fontsize=8, color="#666")
+    fig.tight_layout()
+    fig.savefig(img / "s18-gold-lead.png", dpi=150)
+    plt.close(fig)
+
+    # Per-league slope.
+    rows = res["by_league"]["leagues"]
+    fig, ax = plt.subplots(figsize=(7.5, 0.32 * len(rows) + 1.4))
+    for i, r in enumerate(reversed(rows)):
+        ax.errorbar(
+            r["win_prob_plus_2k"],
+            i,
+            xerr=[
+                [r["win_prob_plus_2k"] - sigmoid(2 * r["ci95"][0])],
+                [sigmoid(2 * r["ci95"][1]) - r["win_prob_plus_2k"]],
+            ],
+            fmt="o",
+            color="#2f6690",
+            capsize=2,
+        )
+    ax.set_yticks(range(len(rows)), [f"{r['league']} ({r['games']})" for r in reversed(rows)])
+    pooled = res["gold_lead"]["win_prob_side_neutral"]["+2k"]
+    ax.axvline(pooled, color="#c8553d", lw=1, ls="--", label=f"all games: {pooled:.0%}")
+    ax.set_xlabel("modelled win probability of a side-neutral +2,000 gold lead at 15 (95% CI)")
+    ax.set_title("Is a 2k lead worth the same in every league?")
+    ax.legend(loc="lower right", frameon=False)
+    fig.tight_layout()
+    fig.savefig(img / "s18-league-lead.png", dpi=150)
+    plt.close(fig)
+
+    # Calibration.
+    c = res["calibration"]
+    fig, ax = plt.subplots(figsize=(5.2, 5.2))
+    ax.plot([0, 1], [0, 1], color="#ccc", lw=1, label="perfect")
+    pred = [b["mean_predicted"] for b in c["bins"]]
+    obs = [b["observed"] for b in c["bins"]]
+    err = [
+        [o - b["observed_ci95"][0] for o, b in zip(obs, c["bins"], strict=True)],
+        [b["observed_ci95"][1] - o for o, b in zip(obs, c["bins"], strict=True)],
+    ]
+    ax.errorbar(
+        pred, obs, yerr=err, fmt="o-", color="#2f6690", capsize=3, label="held-out patches, 95% CI"
+    )
+    ax.set_xlabel("predicted blue win probability (bin mean)")
+    ax.set_ylabel("observed blue win rate")
+    ax.set_title(f"Calibration on {c['test_games']:,} held-out games")
+    ax.legend(loc="upper left", frameon=False)
+    fig.tight_layout()
+    fig.savefig(img / "s18-calibration.png", dpi=150)
+    plt.close(fig)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--json", type=Path, required=True)
+    ap.add_argument("--img", type=Path, default=None, help="write the charts here")
+    ap.add_argument("--model-json", type=Path, default=Path("docs/results/model-s18.json"))
+    ap.add_argument("--database-url", default=os.environ.get("RIFT_DATABASE_URL"))
+    args = ap.parse_args()
+    if not args.database_url:
+        raise SystemExit("set RIFT_DATABASE_URL or pass --database-url")
+    engine = create_engine(args.database_url)
+    with engine.connect() as conn:
+        g = pd.read_sql_query(text(GAMES), conn)
+    for c in ("gold15", "xp15", "cs15", "kills15", "game_length_s"):
+        g[c] = g[c].astype(float)
+    res: dict[str, Any] = {
+        "data": {
+            "games": len(g),
+            "first_game": str(g.game_date.min()),
+            "last_game": str(g.game_date.max()),
+            "leagues": int(g.league.nunique()),
+            "patches": sorted(g.patch.dropna().unique().tolist()),
+        },
+        "gold_lead": gold_lead(g),
+        "by_league": by_league(g),
+        "side": side(g),
+        "dragon_value": dragon_value(g),
+        "comebacks": comebacks(g),
+        "calibration": calibration(json.loads(args.model_json.read_text(encoding="utf-8"))),
+    }
+    args.json.parent.mkdir(parents=True, exist_ok=True)
+    args.json.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
+    if args.img:
+        plots(res, args.img)
+    print(json.dumps({k: res[k] for k in ("data",)}, indent=1))
+
+
+if __name__ == "__main__":
+    main()
