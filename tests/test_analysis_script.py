@@ -216,3 +216,29 @@ def test_elo_before_sorts_by_date_and_counts_prior_games() -> None:
     out = a.elo_before(results, k=20).set_index("gameid")
     assert out.loc["a", "elo_diff"] == 0  # the earliest game, whatever the row order
     assert out.min_prior_games.to_dict() == {"a": 0, "b": 1, "c": 2}
+
+
+def test_staleness_compares_frozen_and_retrained_per_test_patch() -> None:
+    rng = np.random.default_rng(11)
+    n = 6000
+    patch = np.repeat([f"16.{i:02d}" for i in range(1, 11)], n // 10)
+    gold = rng.normal(0, 2500, n)
+    games_ = pd.DataFrame(
+        {
+            "patch": patch,
+            "game_date": pd.Timestamp("2026-01-01") + pd.to_timedelta(np.arange(n), unit="h"),
+            "gold_diff_15": gold,
+            "xp_diff_15": gold * 0.8 + rng.normal(0, 500, n),
+            "cs_diff_15": rng.normal(0, 15, n),
+            "kill_diff_15": rng.integers(-4, 5, n).astype(float),
+            "blue_win": (rng.random(n) < 1 / (1 + np.exp(-gold / 1800))).astype(int),
+        }
+    )
+    out = a.staleness(games_, bootstrap=50)
+    rows = out["patches"]
+    assert [r["patch"] for r in rows] == ["16.09", "16.10"]  # the newest 20% of the games
+    # The first test patch's "every earlier patch" is the frozen model's training set.
+    assert rows[0]["log_loss_frozen"] == rows[0]["log_loss_retrained"]
+    assert rows[1]["trained_on_games"] == rows[0]["trained_on_games"] + rows[0]["games"]
+    assert out["test_games"] == 1200
+    assert abs(out["mean_gain_from_retraining"]) < 0.01  # the same relationship in every patch

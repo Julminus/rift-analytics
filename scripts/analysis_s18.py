@@ -497,6 +497,59 @@ def _post_hoc(
     }
 
 
+def _version(patch: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in patch.split("."))
+
+
+def staleness(games: pd.DataFrame, seed: int = 18, bootstrap: int = BOOTSTRAP) -> dict[str, Any]:
+    """S18c, as pre-registered in docs/prereg-s18c-staleness.md: the production logistic
+    regression fitted once on the training patches (frozen) against the same pipeline re-fitted
+    on every earlier patch before each test patch, scored on that patch."""
+    from rift_analytics.model import FEATURES, make_models, time_split
+
+    split = time_split(games)
+    x, y = list(FEATURES), "blue_win"
+    frozen = make_models()["logistic_regression"].fit(split.train[x], split.train[y])
+    rows, losses = [], []
+    for patch in split.test_patches:
+        here = games[games.patch == patch]
+        before = games[games.patch.map(_version) < _version(patch)]
+        fresh = make_models()["logistic_regression"].fit(before[x], before[y])
+        target = here[y].to_numpy(float)
+        p_frozen = frozen.predict_proba(here[x])[:, 1]
+        p_fresh = fresh.predict_proba(here[x])[:, 1]
+        per_game = [
+            -(t * np.log(p) + (1 - t) * np.log(1 - p))
+            for p in (p_frozen, p_fresh)
+            for t in [target]
+        ]
+        losses.append(per_game[0] - per_game[1])
+        rows.append(
+            {
+                "patch": patch,
+                "games": len(here),
+                "trained_on_games": len(before),
+                "log_loss_frozen": round(float(per_game[0].mean()), 4),
+                "log_loss_retrained": round(float(per_game[1].mean()), 4),
+                "brier_frozen": round(float(np.mean((p_frozen - target) ** 2)), 4),
+                "brier_retrained": round(float(np.mean((p_fresh - target) ** 2)), 4),
+            }
+        )
+    diff = np.concatenate(losses)
+    rng = np.random.default_rng(seed)
+    boots = [diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(bootstrap)]
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    return {
+        "frozen_trained_on": split.train_patches,
+        "patches": rows,
+        "test_games": len(diff),
+        "mean_gain_from_retraining": round(float(diff.mean()), 4),
+        "mean_gain_ci95": [round(float(lo), 4), round(float(hi), 4)],
+        "bootstrap": bootstrap,
+        "seed": seed,
+    }
+
+
 def calibration(model_json: dict[str, Any]) -> dict[str, Any]:
     """The chosen model's held-out calibration (from `train --json`), each bin with the Wilson
     interval of its observed rate; a bin is flagged when its mean prediction is outside it."""
@@ -643,6 +696,9 @@ def main() -> None:
         "calibration": calibration(model_json),
     }
     test_patches = model_json["test_patches"]
+    from rift_analytics.model import load_games
+
+    res["staleness"] = staleness(load_games(engine))
     res["team_strength"] = {
         "main": team_strength(g, results, test_patches),
         "sensitivity": [
