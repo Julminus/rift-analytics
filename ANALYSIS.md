@@ -1,6 +1,6 @@
 # What a 15-minute lead is worth: 2026 pro League of Legends, by the numbers
 
-Four questions a caster gets asked on air, answered from 9,786 professional games played in
+Five questions a caster gets asked on air, answered from 9,786 professional games played in
 2026. Every number below comes from [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
 (written by [`scripts/analysis_s18.py`](scripts/analysis_s18.py)) or, for the model, from
 [`docs/results/model-s18.json`](docs/results/model-s18.json). Rates come with 95% intervals,
@@ -12,8 +12,9 @@ because a league plays a few hundred games a year and a few hundred games are no
 
 **The data.** [Oracle's Elixir](https://oracleselixir.com)'s 2026 file, downloaded on
 11 December 2026: 9,966 games from 44 leagues, 1 January to 6 December 2026 (patches 15.24 to
-16.23). The 9,786 games with full 15-minute data are used here (the other 180 are "partial":
-no timeline). All data has been aggregated and released by Tim Sevenhuysen of
+16.23). The 9,786 games with full 15-minute data are used here; the other 180 lack it (167
+"partial" games without a timeline, and 13 marked complete whose 15-minute values are
+empty). All data has been aggregated and released by Tim Sevenhuysen of
 OraclesElixir.com; game statistics are the property of Riot Games. The file isn't in this
 repository.
 
@@ -34,8 +35,9 @@ it applies to either side.
 | +4,000 to +4,999 | 708 | 92.5% | 90.3–94.2% |
 | +5,000 or more | 1,090 | 97.2% | 96.0–98.0% |
 
-(Every game counts twice, once for each team, so the table is symmetric: the teams behind by
-the same amounts win the complement.)
+(Every game counts twice, once for each team, so the table is nearly symmetric: the teams
+behind by the same amounts win the complement. "Nearly", because a bucket includes its lower
+edge: +1,000 is in the second row, −1,000 in the row below 0 to −999.)
 
 **The rule of thumb:** every 1,000 gold at 15 multiplies a team's odds of winning by
 **1.75** (log-odds 0.557, 95% interval 0.533 to 0.582). From an even game that means:
@@ -47,9 +49,9 @@ So a 2k lead at 15 is a real lead (about three games in four), not a decided gam
 almost is: teams 5,000+ behind at 15 won 31 of 1,090 times.
 
 **And when the lead doesn't hold:** teams 2,000+ behind at 15 won **12.2%** of the time
-(574 of 4,702 games; 11.3–13.2%). Those comebacks take time: their median length is
-**34.6 minutes**, against 28.1 when the team ahead closes it out. A trailing team's best
-friend is the clock.
+(574 of 4,702 games; 11.3–13.2%). The comebacks are longer games: a median of
+**34.6 minutes**, against 28.1 when the team ahead closes it out. (That compares games after
+the result is known, so it doesn't say that dragging a game out causes a comeback.)
 
 ## 2. "That lead means less in this league": does it?
 
@@ -74,27 +76,31 @@ Across the 32 leagues with at least 60 such games, a test of "the same comeback 
 everywhere" gives p = 0.028: some evidence that leagues differ, but weak once you remember
 that LEC was noticed first and tested second.
 
-**What a caster can say:** "In 2026, LEC teams came back from 2k down more often than
-anyone, about one game in five", is true. "A lead is worth less in the LEC" is a hypothesis
+**What a caster can say:** "In 2026, LEC teams came back from 2k down about one game in five,
+the highest rate of the 32 leagues with 60 or more such games" is true. (Leagues with fewer
+such games can run higher by chance.) "A lead is worth less in the LEC" is a hypothesis
 for 2027's data, not a finding.
 
 ## 3. Blue side: where does the edge come from?
 
 Blue won **53.7%** of games (5,254 of 9,786; 52.7–54.7%). That is about 360 more blue wins
-than a coin would give. No league differs from that rate by more than chance (χ² = 16.1 on
-17 degrees of freedom, p = 0.51, the 18 leagues with 250+ games), so it is one effect, not
-a few leagues.
+than a coin would give. There is no evidence that any league differs from that rate (χ² = 16.1 on 17 degrees of
+freedom, p = 0.51, the 18 leagues with 250+ games), though a test that doesn't reject isn't
+proof that they're all the same.
 
-**Most of it is built in the first 15 minutes:**
+**Some of it is on the board by 15:00, some comes after, and the data can't say which is
+more:**
 
 - Blue is ahead at 15 in **52.8%** of games, by **+291 gold** on average (229 to 354).
-- In games that are even at 15 (within 500 gold, 1,402 games), blue wins **49.5%**
-  (46.9–52.1%): no measurable edge once the gold is level.
-- With gold, XP, CS and kills all level at 15, the model puts blue at **51.6%** (50.4–52.9%):
-  a small edge after 15 minutes may exist, but it is a third or less of the total.
+- With gold, XP, CS and kills all level at 15, the model still puts blue at **51.6%**
+  (50.4–52.9%). On the log-odds scale that is **44%** of blue's whole edge left after
+  15 minutes, with a bootstrap interval of **12% to 66%**: anywhere from a small part to
+  most of it.
+- The raw check agrees that it's too close to call: in games even at 15 (within 500 gold,
+  1,402 games), blue wins 49.5% (46.9–52.1%), an interval that includes 51.6%.
 
-**One early objective goes the other way:** red took **first dragon in 60.0%** of games
-(blue in 39.9%; a handful had none). Blue's early gold edge comes in spite of that.
+**One early objective goes the other way:** red took **first dragon in 60.1%** of games
+(5,879 of 9,779 where someone took it; 59.1–61.1%).
 
 ## 4. What is first dragon worth, in gold?
 
@@ -103,27 +109,28 @@ objective's weight by gold's:
 
 | | In gold at 15 | 95% interval |
 |---|---|---|
-| **First dragon** | **about +1,170 gold** | 970 to 1,370 (bootstrap, 1,000 resamples) |
-| First blood | about −380 gold | −560 to −190 |
+| **First dragon** | **about +1,170 gold** | 960 to 1,360 (bootstrap, 1,000 resamples) |
+| First blood | about −380 gold, but not robust (below) | −560 to −190 |
 
-At the same gold lead, the team with first dragon is about as well off as a team with
-1,170 more gold and no dragon. In the 1,402 games that were even at 15, the first-dragon team
+(The 7 games in which nobody took a dragon are left out: 9,779 games.) At the same gold lead,
+the team with first dragon is about as well off as a team with 1,170 more gold and no dragon.
+That holds with XP, CS and kill differences in the model too (first dragon's log-odds 0.61,
+p < 0.001). In the 1,402 games that were even at 15, the first-dragon team
 won **55.3%** (52.7–57.9%).
 
 Three warnings before quoting it:
 
-- **The file doesn't say when the first dragon died.** It spawns at 5:00 and is usually
-  taken well before 15:00, but in the games where it falls later, it is part of what
-  happened after 15, not the state at 15.
-
-- **First dragon carries the dragons after it.** The first is the start of a soul race, and
-  the number includes whatever the later dragons are worth. It says what having taken the
-  first dragon is associated with, not what one dragon buff does.
-- **First blood comes out negative, which is not "first blood is bad".** First blood is
-  already *in* the gold: it pays a bounty. At the *same* gold lead, the team that drew first
-  blood got more of its lead from one kill and less from farm and plates, and the data says
-  that kind of lead holds slightly worse. That's an association in observational data, not a
-  reason to give up first blood.
+- **The file doesn't say when the first dragon died.** (Background, not from this data: it
+  first spawns at 5:00, so it is usually taken before 15:00.) In any game where it fell after
+  15, it is part of what happened after 15, not the state at 15.
+- **First dragon carries the dragons after it.** (Background: the first dragon starts the
+  race to a dragon soul.) The number includes whatever comes with having taken the first; it
+  is an association, not what one dragon buff does.
+- **Don't quote the first-blood number.** Against gold alone it comes out at −380 gold, but
+  with XP, CS and kill differences in the model it halves and is no longer clearly different
+  from zero (log-odds −0.10, p = 0.056). One guess at why it moves, which this data doesn't
+  test: first blood's gold is already inside the gold lead, so at the same lead the
+  first-blood team got less of it from farm and plates.
 
 ## 5. Can a model call the game at 15?
 
@@ -145,8 +152,8 @@ on validation patches inside the training data, before these test scores were co
 
 ![Calibration on held-out patches](docs/img/s18-calibration.png)
 
-**Is "72%" really 72%?** Mostly. Of the 10 probability bins, the observed blue win rate falls
-inside the 95% interval around its prediction in 9. The exception is the 30–40% bin
+**Is "72%" really 72%?** Mostly. In 9 of the 10 probability bins, the prediction falls inside
+the 95% interval of the observed blue win rate. The exception is the 30–40% bin
 (predicted 35.1%, observed 28.4% in 211 games, interval 22.8–34.9%); with 10 bins, about one
 miss in two runs is expected by chance. On air: "the model says 72%" is a fair number to
 quote; "the model says 72.4%" is false precision.
@@ -162,9 +169,12 @@ map at 15:00, dragon soul, objective timers, and team quality. It is the state o
   A model with team ratings would separate the two.
 - **Observational data.** Every "worth" above is an association across thousands of games,
   not the effect of a play. Nothing here says what a team *should* do.
-- **Mostly not the top leagues.** LPL, LCK, LEC, LCS, LCP and CBLOL together are 2,442 of the
-  9,966 games (24.5%); the rest are regional, academy and tier-2 leagues. The international
-  events (Worlds, MSI, First Stand, the Esports World Cup) are 458 games. The rates above are
+- **Games aren't independent.** Every interval treats games as independent draws, but the
+  same teams play each other again, often in the same series. The intervals are somewhat
+  too narrow, and the p-values somewhat too small.
+- **Mostly not the top leagues.** LPL, LCK, LEC, LCS, LCP and CBLOL together are 2,303 of the
+  9,786 games analysed (23.5%); the rest are regional, academy and tier-2 leagues. The
+  international events (Worlds, MSI, First Stand, the Esports World Cup) are 458 games. The rates above are
   for pro League as a whole, not for the top level.
 - **League codes are Oracle's Elixir's.** Short ones (HLL, LIT, CD, EM, ...) are used as the
   file has them.

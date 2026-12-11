@@ -117,5 +117,7 @@ make db && uv run rift-analytics migrate
 uv run rift-analytics load data/raw/<year>.csv     # the synthetic numbers above: load the file
                                                    # `rift-analytics fixture --games 2000 --seed 14` writes
 make train                                         # writes models/, mlruns.db and docs/results/model-s15.json
+# The 2026 numbers above: load the real file into an empty database instead, then
+uv run rift-analytics train --out models --json docs/results/model-s18.json
 uv run --with mlflow mlflow ui --backend-store-uri sqlite:///mlruns.db   # optional: browse the runs
 ```

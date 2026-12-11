@@ -16,30 +16,31 @@ it on the 2026 season: what a 15-minute gold lead is worth, league by league.
 > same layout (Google Drive refused every download then, "Quota exceeded"); the real 2026
 > file arrived later and session 6 ran everything on it: 9,966 games, 1 January to
 > 6 December 2026. The model's scores, the notebook, the query example and
-> [`ANALYSIS.md`](ANALYSIS.md) are real data. The loading and load-test timings are still
-> from synthetic files, and each row below says which.
+> [`ANALYSIS.md`](ANALYSIS.md) are real data. The Results table has both: each row says
+> whether it is the real file or a synthetic one.
 
 ## Results
 
 All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop). The real-data rows
 come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthetic rows from
-[`docs/results/load-s13.json`](docs/results/load-s13.json).
+[`docs/results/load-s13.json`](docs/results/load-s13.json) and the `locust-s17` CSVs
+([`docs/results/README.md`](docs/results/README.md) says which file holds which number).
 
 | What | Number |
 |---|---|
-| **Real:** the 2026 file, 9,966 games, 119,592 CSV rows, 80 MB | loaded in **8.65 s** (one run, from the host); 0 games and 0 rows dropped, every game with 10 players; 180 games are "partial" (no 15-minute data) |
+| **Real:** the 2026 file, 9,966 games, 119,592 CSV rows, 80 MB | loaded in **8.65 s** (one run, from the host); 0 games and 0 rows dropped, every game with 10 players; 167 games are "partial" (no timeline) and 13 more have empty 15-minute values |
 | **Real:** the win-probability model on the 2,312 games of the newest patches (16.16 to 16.23), never seen in training | logistic regression **log loss 0.503, Brier 0.168, ROC AUC 0.830**, against 0.690 / 0.249 / 0.5 for always predicting the base rate; LightGBM 0.508 / 0.170 / 0.826 ([`model-s18.json`](docs/results/model-s18.json)); retrained inside the stack's container, the same four decimals |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
-| Rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
-| Loading the same file again | **8.80 s**, and every table's row count is unchanged (the script asserts it) |
+| Synthetic: rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
+| Synthetic: loading the same file again | **8.80 s**, and every table's row count is unchanged (the script asserts it) |
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
-| The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
+| Synthetic: the same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
-| The same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
-| 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 136, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
+| Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
+| Tests | 141, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## What the 2026 season says
 
@@ -53,8 +54,8 @@ answered with intervals from the 9,786 games with 15-minute data.
   time, in games 6.5 minutes longer.
 - **"A lead means less in this league":** not supported. The LEC looks loosest, but one
   value for all 18 big leagues isn't rejected (p = 0.27).
-- **Blue side** won 53.7%, and most of that edge is built before 15:00: at even gold, blue
-  wins 49.5%.
+- **Blue side** won 53.7%. Some of that edge is on the board by 15:00 and some comes after;
+  the data can't say which part is bigger.
 - **First dragon** is worth about 1,170 gold at 15 (970 to 1,370).
 
 ## The schema
@@ -309,7 +310,9 @@ of Riot Games, and any usage of such data must follow Riot Games' terms and poli
 trained on them, and does not redistribute the files (`data/` is git-ignored). rift-analytics
 isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
 anyone officially involved in producing or managing League of Legends. League of Legends and
-Riot Games are trademarks or registered trademarks of Riot Games, Inc. The test fixture, `tests/fixtures/oe_sample.csv`, is synthetic: 24 made-up
+Riot Games are trademarks or registered trademarks of Riot Games, Inc. The one place
+single games appear is the notebook's saved comebacks output (each league's three largest
+comebacks, 125 games: teams, date and gold difference at 15), which are public results. The test fixture, `tests/fixtures/oe_sample.csv`, is synthetic: 24 made-up
 games generated by `rift-analytics fixture --games 24`.
 
 ## How it works
@@ -404,7 +407,8 @@ checked against the results files, not against the games.
 ## What's next
 
 1. **Test the LEC hypothesis on another year.** 2026 hints that LEC games swing more
-   (the flattest gold-lead curve, the most comebacks from 2k down), but it was noticed in
+   (the flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues
+   with 60+ such games), but it was noticed in
    the same data it would be tested on. The 2025 file (Google Drive refused it so far) is
    the out-of-sample test: state the prediction, then run it.
 2. **Team strength.** Some of "a lead is worth X" is "good teams get leads". An Elo rating
