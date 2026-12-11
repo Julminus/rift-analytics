@@ -1169,5 +1169,161 @@
    }
   ],
   "bins_outside": 1
+ },
+ "team_strength": {
+  "main": {
+   "k": 20,
+   "min_prior_games": 10,
+   "games": 7445,
+   "train_games": 5360,
+   "test_games": 2085,
+   "gold_per_1000_without_elo": {
+    "log_odds": 0.546,
+    "ci95": [
+     0.5184,
+     0.5735
+    ]
+   },
+   "gold_per_1000_with_elo": {
+    "log_odds": 0.5143,
+    "ci95": [
+     0.4862,
+     0.5423
+    ]
+   },
+   "elo_per_100": {
+    "log_odds": 0.464,
+    "ci95": [
+     0.4014,
+     0.5267
+    ]
+   },
+   "gold_shrink": 0.058,
+   "gold_shrink_ci95": [
+    0.049,
+    0.068
+   ],
+   "corr_elo_gold15": 0.358,
+   "test_log_loss": {
+    "four_features": 0.5095,
+    "four_features_plus_elo": 0.4964
+   }
+  },
+  "sensitivity": [
+   {
+    "k": 10,
+    "min_prior_games": 10,
+    "games": 7445,
+    "train_games": 5360,
+    "test_games": 2085,
+    "gold_per_1000_without_elo": {
+     "log_odds": 0.546,
+     "ci95": [
+      0.5184,
+      0.5735
+     ]
+    },
+    "gold_per_1000_with_elo": {
+     "log_odds": 0.5176,
+     "ci95": [
+      0.4896,
+      0.5456
+     ]
+    },
+    "elo_per_100": {
+     "log_odds": 0.677,
+     "ci95": [
+      0.5817,
+      0.7724
+     ]
+    },
+    "gold_shrink": 0.052,
+    "gold_shrink_ci95": [
+     0.045,
+     0.062
+    ],
+    "corr_elo_gold15": 0.34,
+    "test_log_loss": {
+     "four_features": 0.5095,
+     "four_features_plus_elo": 0.4976
+    }
+   },
+   {
+    "k": 30,
+    "min_prior_games": 10,
+    "games": 7445,
+    "train_games": 5360,
+    "test_games": 2085,
+    "gold_per_1000_without_elo": {
+     "log_odds": 0.546,
+     "ci95": [
+      0.5184,
+      0.5735
+     ]
+    },
+    "gold_per_1000_with_elo": {
+     "log_odds": 0.5126,
+     "ci95": [
+      0.4845,
+      0.5407
+     ]
+    },
+    "elo_per_100": {
+     "log_odds": 0.3825,
+     "ci95": [
+      0.3318,
+      0.4333
+     ]
+    },
+    "gold_shrink": 0.061,
+    "gold_shrink_ci95": [
+     0.053,
+     0.07
+    ],
+    "corr_elo_gold15": 0.367,
+    "test_log_loss": {
+     "four_features": 0.5095,
+     "four_features_plus_elo": 0.4961
+    }
+   },
+   {
+    "k": 20,
+    "min_prior_games": 20,
+    "games": 5712,
+    "train_games": 3760,
+    "test_games": 1952,
+    "gold_per_1000_without_elo": {
+     "log_odds": 0.5457,
+     "ci95": [
+      0.5141,
+      0.5772
+     ]
+    },
+    "gold_per_1000_with_elo": {
+     "log_odds": 0.5145,
+     "ci95": [
+      0.4823,
+      0.5466
+     ]
+    },
+    "elo_per_100": {
+     "log_odds": 0.4244,
+     "ci95": [
+      0.3581,
+      0.4907
+     ]
+    },
+    "gold_shrink": 0.057,
+    "gold_shrink_ci95": [
+     0.047,
+     0.069
+    ],
+    "corr_elo_gold15": 0.356,
+    "test_log_loss": {
+     "four_features": 0.5148,
+     "four_features_plus_elo": 0.4995
+    }
+   }
+  ]
  }
 }
