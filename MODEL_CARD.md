@@ -97,7 +97,10 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   The model therefore knows nothing about objectives taken before 15 minutes.
 - **No draft, no teams.** The champions picked, team strength and league are left out on
   purpose: the question is "what is a 15-minute state worth", not "who wins". A model that
-  knew the teams would be better at predicting and worse at answering that.
+  knew the teams would be better at predicting and worse at answering that. Measured on 2026:
+  adding the Elo difference before the game lowers held-out log loss from 0.5095 to 0.4964
+  on the games where both teams had 10+ prior games, and shrinks gold's coefficient by only
+  5.8% ([`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team)).
 - **Leagues mixed.** One model across all leagues. On 2026, a test of one gold-lead slope
   for all 18 leagues with 250+ games against one slope per league doesn't reject the single
   slope (p = 0.27; [`ANALYSIS.md`](ANALYSIS.md#2-that-lead-means-less-in-this-league-does-it)),
