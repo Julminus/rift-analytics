@@ -196,6 +196,8 @@ def test_team_strength_shrinks_gold_when_strength_drives_both() -> None:
     results = pd.DataFrame({"gameid": g.gameid, "blue": blue, "red": red, "blue_win": win})
     out = a.team_strength(g, results, ["2"], bootstrap=20)
     assert out["gold_shrink"] > 0.1
+    # Non-collapsible: on the probability scale the change is larger than on the log-odds one.
+    assert out["post_hoc"]["gold_shrink_marginal_effect"] > out["gold_shrink"]
     assert out["elo_per_100"]["log_odds"] > 0
     loss = out["test_log_loss"]
     assert loss["four_features_plus_elo"] < loss["four_features"]
