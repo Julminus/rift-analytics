@@ -1,0 +1,198 @@
+{
+  "games": 9786,
+  "train_games": 7474,
+  "test_games": 2312,
+  "train_patches": [
+    "16.01",
+    "16.02",
+    "16.03",
+    "16.04",
+    "16.05",
+    "16.06",
+    "16.07",
+    "16.08",
+    "16.09",
+    "16.10",
+    "16.11",
+    "16.12",
+    "16.13",
+    "16.14",
+    "16.15"
+  ],
+  "test_patches": [
+    "16.16",
+    "16.17",
+    "16.18",
+    "16.20",
+    "16.22",
+    "16.23"
+  ],
+  "test_blue_win_rate": 0.5394,
+  "baseline": {
+    "log_loss": 0.6901,
+    "brier": 0.2485,
+    "roc_auc": 0.5,
+    "accuracy": 0.5394,
+    "calibration": [
+      {
+        "bin": "0.5-0.6",
+        "games": 2312,
+        "mean_predicted": 0.5361,
+        "observed": 0.5394
+      }
+    ]
+  },
+  "games_without_patch": 0,
+  "validation_patches": [
+    "16.13",
+    "16.14",
+    "16.15"
+  ],
+  "validation_log_loss": {
+    "logistic_regression": 0.4746,
+    "lightgbm": 0.4779
+  },
+  "models": {
+    "logistic_regression": {
+      "log_loss": 0.5031,
+      "brier": 0.1682,
+      "roc_auc": 0.8295,
+      "accuracy": 0.7487,
+      "calibration": [
+        {
+          "bin": "0.0-0.1",
+          "games": 179,
+          "mean_predicted": 0.0486,
+          "observed": 0.0447
+        },
+        {
+          "bin": "0.1-0.2",
+          "games": 182,
+          "mean_predicted": 0.1493,
+          "observed": 0.1813
+        },
+        {
+          "bin": "0.2-0.3",
+          "games": 195,
+          "mean_predicted": 0.2479,
+          "observed": 0.2718
+        },
+        {
+          "bin": "0.3-0.4",
+          "games": 211,
+          "mean_predicted": 0.3514,
+          "observed": 0.2844
+        },
+        {
+          "bin": "0.4-0.5",
+          "games": 243,
+          "mean_predicted": 0.4483,
+          "observed": 0.4486
+        },
+        {
+          "bin": "0.5-0.6",
+          "games": 222,
+          "mean_predicted": 0.5532,
+          "observed": 0.5586
+        },
+        {
+          "bin": "0.6-0.7",
+          "games": 231,
+          "mean_predicted": 0.6491,
+          "observed": 0.6017
+        },
+        {
+          "bin": "0.7-0.8",
+          "games": 259,
+          "mean_predicted": 0.751,
+          "observed": 0.7336
+        },
+        {
+          "bin": "0.8-0.9",
+          "games": 267,
+          "mean_predicted": 0.8484,
+          "observed": 0.8315
+        },
+        {
+          "bin": "0.9-1.0",
+          "games": 323,
+          "mean_predicted": 0.9506,
+          "observed": 0.9567
+        }
+      ]
+    },
+    "lightgbm": {
+      "log_loss": 0.5079,
+      "brier": 0.1695,
+      "roc_auc": 0.8263,
+      "accuracy": 0.7444,
+      "calibration": [
+        {
+          "bin": "0.0-0.1",
+          "games": 185,
+          "mean_predicted": 0.0512,
+          "observed": 0.0486
+        },
+        {
+          "bin": "0.1-0.2",
+          "games": 169,
+          "mean_predicted": 0.1527,
+          "observed": 0.1775
+        },
+        {
+          "bin": "0.2-0.3",
+          "games": 186,
+          "mean_predicted": 0.2528,
+          "observed": 0.2742
+        },
+        {
+          "bin": "0.3-0.4",
+          "games": 273,
+          "mean_predicted": 0.351,
+          "observed": 0.337
+        },
+        {
+          "bin": "0.4-0.5",
+          "games": 209,
+          "mean_predicted": 0.4483,
+          "observed": 0.4402
+        },
+        {
+          "bin": "0.5-0.6",
+          "games": 208,
+          "mean_predicted": 0.5533,
+          "observed": 0.5192
+        },
+        {
+          "bin": "0.6-0.7",
+          "games": 234,
+          "mean_predicted": 0.6536,
+          "observed": 0.6111
+        },
+        {
+          "bin": "0.7-0.8",
+          "games": 257,
+          "mean_predicted": 0.7474,
+          "observed": 0.7471
+        },
+        {
+          "bin": "0.8-0.9",
+          "games": 278,
+          "mean_predicted": 0.854,
+          "observed": 0.8381
+        },
+        {
+          "bin": "0.9-1.0",
+          "games": 313,
+          "mean_predicted": 0.9561,
+          "observed": 0.9489
+        }
+      ]
+    }
+  },
+  "chosen": "logistic_regression",
+  "mlflow_run_ids": {
+    "logistic_regression": "02531384521d4935b4c9c6d59f10d709",
+    "lightgbm": "69fdcb80a7f24b82b30012406b85a95d"
+  }
+}

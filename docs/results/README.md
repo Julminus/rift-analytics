@@ -25,3 +25,24 @@ below. All runs were on one Windows 11 PC, with Postgres 17.7 in Docker Desktop.
   - 100 users, 4 workers (the API's `--workers 4`): the same command.
   `make loadtest` runs the last one (`USERS=` changes the users) and writes its CSVs to
   `loadtest/out/`, which is git-ignored, so a re-run doesn't overwrite these.
+
+## Real data (session 6, 2026-12-11)
+
+The input is Oracle's Elixir's `2026_LoL_esports_match_data_from_OraclesElixir.csv`,
+downloaded on 11 December 2026 (79,962,118 bytes, SHA-256 starting `37833c6e53d61222`; 119,592 rows,
+9,966 games, 1 January to 6 December 2026). The file isn't in the repository, and
+Oracle's Elixir updates it every six hours, so a later download won't match byte for byte.
+
+- `model-s18.json`: `rift-analytics train --out models --json docs/results/model-s18.json`
+  on a fresh database with only that file loaded. `make stack FILE=<the file>` retrains it
+  inside the container and prints the same metrics to four decimals.
+- `analysis-s18.json` and `docs/img/s18-*.png` (except `s18-graphql.png`):
+  `scripts/analysis_s18.py --json docs/results/analysis-s18.json --img docs/img` on the same
+  database, after `model-s18.json` (it reads the calibration from it). The bootstrap is
+  seeded, so a re-run on the same data writes the same file.
+- `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
+  database and model) running one query.
+- `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API
+  workers) against `make stack FILE=<the file>`, on a database holding only that file.
+- The 8.65 s load is one `rift-analytics load` run from the host into an empty database
+  (the loader's own `seconds`); it wasn't repeated.
