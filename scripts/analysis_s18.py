@@ -440,7 +440,8 @@ def main() -> None:
         "calibration": calibration(json.loads(args.model_json.read_text(encoding="utf-8"))),
     }
     args.json.parent.mkdir(parents=True, exist_ok=True)
-    args.json.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
+    # LF on every OS, so a re-run reproduces the committed file byte for byte.
+    args.json.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8", newline="\n")
     if args.img:
         plots(res, args.img)
     print(json.dumps({k: res[k] for k in ("data",)}, indent=1))
