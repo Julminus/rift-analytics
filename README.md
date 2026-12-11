@@ -399,7 +399,12 @@ and its generator, the migration, the CI workflow, `compose.yaml`, the Dockerfil
 reviewer read only the fixes and found 2 medium regressions in them (rows without a
 participant id counted as duplicates of each other, and "unknown team" games dropped) and
 4 low issues; 3 of the 4 low ones were fixed too, and the fourth is the last item under
-[Limits](#limits). Each fix has a test that fails on the code before it. Before each commit, the staged files were exported to an empty folder,
+[Limits](#limits). Each fix has a test that fails on the code before it. S18 and its two
+follow-ups (team strength and staleness in [`ANALYSIS.md`](ANALYSIS.md), each with its
+method committed in `docs/prereg-*.md` before it ran) each had a fresh Opus review and then
+a second one of the fixes; they caught a blue-side claim the first draft overstated, a sign
+written backwards and a scale mixed up, all corrected in the commits that follow them.
+Before each commit, the staged files were exported to an empty folder,
 installed from the lockfile and run through ruff, mypy (strict) and pytest against
 Postgres (`scripts/verify_staged.sh`); CI runs the same on Python 3.11 to 3.13 and loads the
 fixture twice through `docker compose`.
