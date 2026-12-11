@@ -40,12 +40,12 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 146, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 147, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## What the 2026 season says
 
 [`ANALYSIS.md`](ANALYSIS.md) is the write-up: six questions a caster gets asked, each
-answered with intervals from the 9,786 games with 15-minute data.
+answered with intervals from the 2026 games with 15-minute data.
 
 ![Win rate by gold difference at 15 minutes, 2026](docs/img/s18-gold-lead.png)
 
@@ -57,8 +57,9 @@ answered with intervals from the 9,786 games with 15-minute data.
 - **Blue side** won 53.7%. Probably more of that edge is built before 15:00 than after, but
   about 30% of it (8% to 44%) is left once the state at 15 is accounted for.
 - **First dragon** is worth about 1,170 gold at 15 (960 to 1,360).
-- **Team strength** (Elo before the game, checked against a plan committed first) explains
-  only 5.8% of a lead's value, but adds to the prediction: held-out log loss 0.5095 → 0.4964.
+- **Team strength** (Elo before the game, checked against a plan committed first): with it
+  in the model, gold's coefficient moves by 5.8% (9.0% on the probability scale), a floor
+  given how rough Elo is; it adds to the prediction (held-out log loss 0.5095 → 0.4964).
 
 ## The schema
 

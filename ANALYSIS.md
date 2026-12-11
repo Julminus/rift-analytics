@@ -1,7 +1,7 @@
 # What a 15-minute lead is worth: 2026 pro League of Legends, by the numbers
 
-Six questions a caster gets asked on air, answered from 9,786 professional games played in
-2026. Every number below comes from [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
+Six questions a caster gets asked on air, answered from the professional games played in
+2026 (9,786 with 15-minute data; section 6 uses a subset). Every number below comes from [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
 (written by [`scripts/analysis_s18.py`](scripts/analysis_s18.py)) or, for the model, from
 [`docs/results/model-s18.json`](docs/results/model-s18.json). Rates come with 95% intervals,
 because a league plays a few hundred games a year and a few hundred games are noisy.
@@ -174,25 +174,40 @@ after seeing the answer, the method and an expected result were committed first
 ([`docs/prereg-s18b-team-strength.md`](docs/prereg-s18b-team-strength.md)): an Elo rating for
 every team before each game (start 1,500, K = 20, all 9,966 games in date order), then the
 gold-lead model with and without the Elo difference, on the 7,445 games where both teams had
-already played at least 10.
+already played at least 10. (On this subset gold's coefficient without Elo is 0.546, a
+little below section 1's 0.557 on all 9,786 games.)
 
 | | Without Elo | With Elo |
 |---|---|---|
 | Gold at 15, log-odds per 1,000 | 0.546 (0.518–0.574) | 0.514 (0.486–0.542) |
 | Elo difference, log-odds per 100 points | – | 0.464 (0.401–0.527) |
 
-- **The lead is mostly not "the better team".** Gold's coefficient shrinks by **5.8%**
-  (bootstrap 4.9–6.8%) once Elo is in. Stronger teams do get leads (the Elo difference and
-  the gold difference at 15 correlate at 0.36), but a 15-minute lead is worth almost as much
-  between teams of any strength.
-- **Team strength still matters on its own.** Elo predicts the winner on top of the state at
-  15: on the model's split (trained on 16.01–16.15, tested on the 2,085 of these games from
-  16.16–16.23), adding the Elo difference to the four 15-minute features lowers the test log
-  loss from 0.5095 to **0.4964**.
-- **The expectation was wrong both ways:** it said gold would shrink by 10–30% and Elo would
-  improve the log loss by less than 0.01. Gold shrank less and Elo helped more.
-- **Not tuned:** K = 10, K = 30 and a 20-game minimum give shrinks of 5.2%, 6.1% and 5.7%,
-  and the same direction for the log loss.
+**As registered:** gold's coefficient shrinks by **5.8%** (bootstrap 4.9–6.8%) once Elo is
+in, below the expected 10–30%. Stronger teams do get leads (the Elo difference and the gold
+difference at 15 correlate at 0.36). K = 10, K = 30 and a 20-game minimum give 5.2%, 6.1%
+and 5.7%.
+
+**Read with two corrections, both added after a review, so not registered:**
+
+- **The scale.** A logistic coefficient grows whenever another predictor of the result joins
+  the model, even one unrelated to gold, so the 5.8% understates how much Elo takes from
+  gold. On the probability scale (gold's average marginal effect) the shrink is **9.0%**, and
+  in a linear probability model **10.0%**: the bottom edge of the expected range, not below
+  it.
+- **Elo is a rough measure of strength.** Ten games deep, K = 20, and 42 leagues linked only
+  through international events: a noisy rating removes less of the confounding than true
+  strength would. So these numbers are a floor on how much of a lead's value is team
+  strength, not an estimate of it.
+
+**What does hold:**
+
+- **A lead is worth about the same between strong and weak teams.** An added gold × Elo
+  interaction is 0.011 per 100 Elo points (−0.019 to 0.041; post hoc): no sign that a lead
+  is worth more or less when the stronger team holds it.
+- **Team strength adds to the prediction.** On the model's split (trained on 16.01–16.15,
+  tested on the 2,085 of these games from 16.16–16.23), adding the Elo difference to the four
+  15-minute features lowers the test log loss from 0.5095 to **0.4964**, more than the
+  expected "less than 0.01".
 
 The project's model and API keep their four features: Elo needs both teams' histories, which
 the prediction API doesn't take. (These log losses are on a subset with a different fit, so
@@ -202,8 +217,9 @@ they don't compare with section 5's 0.503.)
 
 - **One year.** Every number is 2026's; nothing here has been checked on another season.
 - **Team strength is one Elo rating.** Section 6 uses a simple rating with no side advantage,
-  no margin of victory and one pool for every league; a better rating could move its numbers.
-  Sections 1 to 5 don't control for team strength at all.
+  no margin of victory and one pool for every league, and a team whose id changed restarts at
+  1,500; a noisy rating understates how much of a lead is strength. Sections 1 to 5 don't
+  control for team strength at all.
 - **Observational data.** Every "worth" above is an association across thousands of games,
   not the effect of a play. Nothing here says what a team *should* do.
 - **Games aren't independent.** Every interval treats games as independent draws, but the
