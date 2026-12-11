@@ -1,10 +1,26 @@
 # What a 15-minute lead is worth: 2026 pro League of Legends, by the numbers
 
-Six questions a caster gets asked on air, answered from the professional games played in
-2026 (9,786 with 15-minute data; section 6 uses a subset). Every number below comes from [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
+Six questions about early leads, most of them ones a caster gets asked on air, answered from
+the professional games played in 2026 (9,786 with 15-minute data; sections 2, 4, 5 and 6 use
+subsets, each stated where it's used). Every number below comes from [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
 (written by [`scripts/analysis_s18.py`](scripts/analysis_s18.py)) or, for the model, from
 [`docs/results/model-s18.json`](docs/results/model-s18.json). Rates come with 95% intervals,
 because a league plays a few hundred games a year and a few hundred games are noisy.
+
+> **In short**
+> - Every 1,000 gold at 15 multiplies a team's odds of winning by **1.75**: +1,520 makes an
+>   even game a 70% favourite, +3,940 a 90% one. Teams 2,000+ behind still won **12.2%**.
+> - No evidence that a lead is worth more in some leagues than in others (p = 0.27). The LEC's
+>   comeback rate (**20.4%**) is the highest of 32 leagues, but that is weak evidence (p =
+>   0.028, and it was noticed before it was tested).
+> - Blue won **53.7%**. Probably most of that edge goes with the state of the game at 15; in
+>   the model, about 30% of it (8–44%) is left once that state is accounted for.
+> - A model on the four 15-minute differences, tested on patches it never saw: log loss
+>   **0.503**, picks the winner **74.9%** of the time (always picking blue: 53.9%).
+>   Re-training on newer patches gained nothing.
+> - First dragon goes with the equivalent of about **+1,170 gold** (960–1,360). Adjusting for
+>   team strength (Elo) moves gold's weight by only **5.8%** (9.0% on the probability scale),
+>   probably an underestimate. All of these are associations, not effects of a play.
 
 > **Who wrote this.** Claude (an AI assistant) wrote this analysis and the code behind it, on
 > 11 December 2026, from the data alone. Nobody who watched these games has checked the
@@ -12,7 +28,8 @@ because a league plays a few hundred games a year and a few hundred games are no
 
 **The data.** [Oracle's Elixir](https://oracleselixir.com)'s 2026 file, downloaded on
 11 December 2026: 9,966 games from 44 leagues, 1 January to 6 December 2026 (patches 15.24 to
-16.23). The 9,786 games with full 15-minute data are used here; the other 180 lack it (167
+16.23). The 9,786 games with full 15-minute data (42 leagues, 8 January to 6 December,
+patches 16.01 to 16.23) are used here; the other 180 lack it (167
 "partial" games without a timeline, and 13 marked complete whose 15-minute values are
 empty). All data has been aggregated and released by Tim Sevenhuysen of
 OraclesElixir.com; game statistics are the property of Riot Games. The file isn't in this
@@ -35,9 +52,8 @@ it applies to either side.
 | +4,000 to +4,999 | 708 | 92.5% | 90.3–94.2% |
 | +5,000 or more | 1,090 | 97.2% | 96.0–98.0% |
 
-(Every game counts twice, once for each team, so the table is nearly symmetric: the teams
-behind by the same amounts win the complement. "Nearly", because a bucket includes its lower
-edge: +1,000 is in the second row, −1,000 in the row below 0 to −999.)
+(Every game counts twice, once per team, so the teams behind by the same amounts win roughly
+the complement: 2.8% at 5,000+ behind.)
 
 **The rule of thumb:** every 1,000 gold at 15 multiplies a team's odds of winning by
 **1.75** (log-odds 0.557, 95% interval 0.533 to 0.582). From an even game that means:
@@ -66,7 +82,7 @@ at the top (79–80%). It looks like a story. It mostly isn't:
 
 - **A test of "one value for every league" doesn't reject it** (likelihood-ratio
   χ² = 20.1 on 17 degrees of freedom, p = 0.27). Eighteen leagues with a few hundred games
-  each spread out this much by chance alone.
+  each can spread out this much by chance alone.
 - Picking the top and bottom of 18 intervals and comparing them is the multiple-comparisons
   trap: the extremes of any 18 noisy numbers look different.
 
@@ -100,8 +116,8 @@ proof that they're all the same.
   logistic model's side term is worth less, averaged over real games, than it is at a dead
   even state; the first is the one that describes the games as played. Either way, part of
   blue's edge comes after 15.
-- The raw check can't separate them: in games even at 15 (within 500 gold, 1,402 games),
-  blue wins 49.5% (46.9–52.1%).
+- The raw check is too noisy to settle it: in games within 500 gold at 15 (1,402), blue won
+  49.5% (46.9–52.1%), an interval that includes both 50% and the model's 51.6%.
 
 **One early objective goes the other way:** red took **first dragon in 60.1%** of games
 (5,879 of 9,779 where someone took it; 59.1–61.1%).
@@ -119,8 +135,9 @@ objective's weight by gold's:
 (The 7 games in which nobody took a dragon are left out: 9,779 games.) At the same gold lead,
 the team with first dragon is about as well off as a team with 1,170 more gold and no dragon.
 First dragon's effect holds with XP, CS and kill differences in the model too (log-odds
-0.61, p < 0.001); the gold equivalent isn't re-estimated with them. In the 1,402 games that were even at 15, the first-dragon team
-won **55.3%** (52.7–57.9%).
+0.61, against 0.65 without them, p < 0.001); the gold equivalent isn't re-estimated with
+them. In the 1,402 games within 500 gold at 15, the first-dragon team won **55.3%**
+(52.7–57.9%).
 
 Three warnings before quoting it:
 
@@ -148,7 +165,7 @@ saw:
 | Log loss (lower is better) | **0.503** | 0.508 | 0.690 |
 | Brier score (lower is better) | **0.168** | 0.170 | 0.249 |
 | ROC AUC | **0.830** | 0.826 | 0.5 |
-| Picks the winner | 74.9% | | 53.9% |
+| Picks the winner | 74.9% | 74.4% | 53.9% |
 
 The simpler model wins: with four closely related inputs, the trees found nothing a straight
 line missed. The choice was made
@@ -158,26 +175,24 @@ on validation patches inside the training data, before these test scores were co
 
 **Is "72%" really 72%?** Mostly. In 9 of the 10 probability bins, the prediction falls inside
 the 95% interval of the observed blue win rate. The exception is the 30–40% bin
-(predicted 35.1%, observed 28.4% in 211 games, interval 22.8–34.9%); with 10 bins, about one
-miss in two runs is expected by chance. On air: "the model says 72%" is a fair number to
+(predicted 35.1%, observed 28.4% in 211 games, interval 22.8–34.9%); with 10 bins, a miss
+somewhere is close to a coin flip (about 40%) even for a perfectly calibrated model. On air: "the model says 72%" is a fair number to
 quote; "the model says 72.4%" is false precision.
 
 **Does it go stale from patch to patch?** Not in 2026. As written down before the run
 ([`docs/prereg-s18c-staleness.md`](docs/prereg-s18c-staleness.md)), the shipped model (fitted
 once on 16.01–16.15) was compared on each of the six test patches with the same pipeline
-re-fitted on every earlier patch. Re-training gained nothing: the pooled log loss on the
-2,312 test games was 0.0001 *worse* with it (frozen minus re-trained −0.0001, bootstrap
-−0.0004 to 0.0001), as expected (the expectation was "less than 0.005"). Per patch, the two
-never differ by more than 0.0025 (16.23, 19 games). Two things limit what that shows: the
-re-trained fit always includes all 7,474 games of the frozen one and adds only 620 to 2,293
-newer ones, and on 16.16 (620 of the 2,312 test games) the two are the same model by
-construction, which pulls the pooled difference toward zero. Patches also overlap in time,
-so "every earlier patch" includes some games played after the test patch began, as in the
-main split. So the narrow finding: adding the newer patches to the training data didn't
-improve predictions within 2026.
+re-fitted on every earlier patch. Re-training gained nothing: on the 2,312 test games it was
+0.0001 *worse* in log loss (frozen minus re-trained −0.0001, bootstrap −0.0004 to 0.0001;
+expected "less than 0.005"), and no patch differs by more than 0.0025 (16.23, 19 games).
+Three things limit this. The re-trained fit always contains all 7,474 frozen games plus only
+620 to 2,293 newer ones. On 16.16 (620 of the test games) the two are the same model by
+construction. And "every earlier patch" includes some games played after a test patch began,
+as in the main split. So, narrowly: adding the newer patches didn't improve 2026 predictions.
 
 **What the model can't see:** the draft, the scaling of the two compositions, who is on the
-map at 15:00, dragon soul, objective timers, and team quality. It is the state of the game at
+map at 15:00, the dragons and other objectives taken so far, objective timers, and team
+quality. It is the state of the game at
 15, not a preview of the next 15 minutes.
 
 ## 6. Is a lead really just "the better team"?
@@ -211,8 +226,8 @@ and 5.7%.
   held against it.
 - **Elo is a rough measure of strength.** Ten games deep, K = 20, and leagues linked only
   through a few international events: a noisy rating likely adjusts for less than true
-  strength would, so treat these changes as smaller than the true one, not as a share of a
-  lead's value.
+  strength would, so read 5.8–10% as a lower bound on how much of gold's association is team
+  strength, not as a measured share.
 
 **Also post hoc:** an added gold × Elo interaction is 0.011 per 100 Elo points of gap
 (−0.019 to 0.041), so there is no sign that a lead's value depends on whether the leading
@@ -220,12 +235,12 @@ team is the stronger one; the interval allows gold's coefficient to move by roug
 +8% per 100 points of gap. (It doesn't test whether leads matter more between two strong
 teams than between two weak ones.)
 
-**Registered, and it held up:**
+**Registered, and bigger than expected:**
 
 - **Team strength adds to the prediction.** On the model's split (trained on 16.01–16.15,
   tested on the 2,085 of these games from 16.16–16.23), adding the Elo difference to the four
-  15-minute features lowers the test log loss from 0.5095 to **0.4964**, more than the
-  expected "less than 0.01".
+  15-minute features lowers the test log loss from 0.5095 to **0.4964**, a drop of 0.013,
+  more than the registered "less than 0.01".
 
 The project's model and API keep their four features: Elo needs both teams' histories, which
 the prediction API doesn't take. (These log losses are on a subset with a different fit, so
@@ -236,8 +251,8 @@ they don't compare with section 5's 0.503.)
 - **One year.** Every number is 2026's; nothing here has been checked on another season.
 - **Team strength is one Elo rating.** Section 6 uses a simple rating with no side advantage,
   no margin of victory and one pool for every league; a team listed under a new id would
-  restart at 1,500. A noisy rating likely adjusts for less than true strength would. Sections 1 to 5 don't
-  control for team strength at all.
+  restart at 1,500 (section 6 says what a noisy rating means). Sections 1 to 5 don't control
+  for team strength at all.
 - **Observational data.** Every "worth" above is an association across thousands of games,
   not the effect of a play. Nothing here says what a team *should* do.
 - **Games aren't independent.** Every interval treats games as independent draws, but the
