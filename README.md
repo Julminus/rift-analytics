@@ -40,7 +40,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 141, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 144, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## What the 2026 season says
 
@@ -54,9 +54,9 @@ answered with intervals from the 9,786 games with 15-minute data.
   time, in games 6.5 minutes longer.
 - **"A lead means less in this league":** not supported. The LEC looks loosest, but one
   value for all 18 big leagues isn't rejected (p = 0.27).
-- **Blue side** won 53.7%. Some of that edge is on the board by 15:00 and some comes after;
-  the data can't say which part is bigger.
-- **First dragon** is worth about 1,170 gold at 15 (970 to 1,370).
+- **Blue side** won 53.7%. Probably more of that edge is built before 15:00 than after, but
+  about 30% of it (8% to 44%) is left once the state at 15 is accounted for.
+- **First dragon** is worth about 1,170 gold at 15 (960 to 1,360).
 
 ## The schema
 

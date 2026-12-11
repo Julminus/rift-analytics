@@ -88,16 +88,20 @@ than a coin would give. There is no evidence that any league differs from that r
 freedom, p = 0.51, the 18 leagues with 250+ games), though a test that doesn't reject isn't
 proof that they're all the same.
 
-**Some of it is on the board by 15:00, some comes after, and the data can't say which is
-more:**
+**Probably more of it is built before 15:00 than after, but not all of it:**
 
 - Blue is ahead at 15 in **52.8%** of games, by **+291 gold** on average (229 to 354).
-- With gold, XP, CS and kills all level at 15, the model still puts blue at **51.6%**
-  (50.4–52.9%). On the log-odds scale that is **44%** of blue's whole edge left after
-  15 minutes, with a bootstrap interval of **12% to 66%**: anywhere from a small part to
-  most of it.
-- The raw check agrees that it's too close to call: in games even at 15 (within 500 gold,
-  1,402 games), blue wins 49.5% (46.9–52.1%), an interval that includes 51.6%.
+- Take the model of the result on the four 15-minute differences, keep every game's own
+  state at 15 and remove blue's side term: blue's predicted win rate drops from 53.7% to
+  52.6%. So about **30%** of blue's edge is left after 15 minutes (bootstrap interval
+  **8% to 44%**); the rest goes with the state at 15.
+- Asked another way, with everything level at 15 the model puts blue at **51.6%**
+  (50.4–52.9%), which is 45% of the edge (12% to 66%). The two answers differ because a
+  logistic model's side term is worth less, averaged over real games, than it is at a dead
+  even state; the first is the one that describes the games as played. Either way, part of
+  blue's edge comes after 15.
+- The raw check can't separate them: in games even at 15 (within 500 gold, 1,402 games),
+  blue wins 49.5% (46.9–52.1%).
 
 **One early objective goes the other way:** red took **first dragon in 60.1%** of games
 (5,879 of 9,779 where someone took it; 59.1–61.1%).
@@ -114,8 +118,8 @@ objective's weight by gold's:
 
 (The 7 games in which nobody took a dragon are left out: 9,779 games.) At the same gold lead,
 the team with first dragon is about as well off as a team with 1,170 more gold and no dragon.
-That holds with XP, CS and kill differences in the model too (first dragon's log-odds 0.61,
-p < 0.001). In the 1,402 games that were even at 15, the first-dragon team
+First dragon's effect holds with XP, CS and kill differences in the model too (log-odds
+0.61, p < 0.001); the gold equivalent isn't re-estimated with them. In the 1,402 games that were even at 15, the first-dragon team
 won **55.3%** (52.7–57.9%).
 
 Three warnings before quoting it:
@@ -184,6 +188,9 @@ map at 15:00, dragon soul, objective timers, and team quality. It is the state o
 ```bash
 uv sync
 docker compose up -d --wait postgres
+# An empty database, so nothing else loaded mixes in (the loader never deletes other games):
+docker compose exec -T postgres psql -U rift -d rift -c "create database rift_2026"
+export RIFT_DATABASE_URL=postgresql+psycopg://rift:rift@127.0.0.1:5433/rift_2026
 uv run rift-analytics migrate
 uv run rift-analytics load data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
 uv run rift-analytics train --out models --json docs/results/model-s18.json

@@ -117,7 +117,16 @@ make db && uv run rift-analytics migrate
 uv run rift-analytics load data/raw/<year>.csv     # the synthetic numbers above: load the file
                                                    # `rift-analytics fixture --games 2000 --seed 14` writes
 make train                                         # writes models/, mlruns.db and docs/results/model-s15.json
-# The 2026 numbers above: load the real file into an empty database instead, then
-uv run rift-analytics train --out models --json docs/results/model-s18.json
 uv run --with mlflow mlflow ui --backend-store-uri sqlite:///mlruns.db   # optional: browse the runs
+```
+
+The 2026 numbers need the real file in a database of its own (the loader never deletes
+other games, so loading it next to the synthetic file would mix them):
+
+```bash
+docker compose exec -T postgres psql -U rift -d rift -c "create database rift_2026"
+export RIFT_DATABASE_URL=postgresql+psycopg://rift:rift@127.0.0.1:5433/rift_2026
+uv run rift-analytics migrate
+uv run rift-analytics load data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
+uv run rift-analytics train --out models --json docs/results/model-s18.json
 ```
