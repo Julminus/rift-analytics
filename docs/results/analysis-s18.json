@@ -1207,6 +1207,19 @@
    "test_log_loss": {
     "four_features": 0.5095,
     "four_features_plus_elo": 0.4964
+   },
+   "bootstrap": 1000,
+   "seed": 18,
+   "post_hoc": {
+    "gold_shrink_marginal_effect": 0.09,
+    "gold_shrink_linear_probability": 0.1,
+    "gold_x_elo_per_100": {
+     "log_odds": 0.0111,
+     "ci95": [
+      -0.0189,
+      0.0411
+     ]
+    }
    }
   },
   "sensitivity": [
@@ -1246,6 +1259,19 @@
     "test_log_loss": {
      "four_features": 0.5095,
      "four_features_plus_elo": 0.4976
+    },
+    "bootstrap": 200,
+    "seed": 18,
+    "post_hoc": {
+     "gold_shrink_marginal_effect": 0.082,
+     "gold_shrink_linear_probability": 0.09,
+     "gold_x_elo_per_100": {
+      "log_odds": 0.0131,
+      "ci95": [
+       -0.0326,
+       0.0587
+      ]
+     }
     }
    },
    {
@@ -1284,6 +1310,19 @@
     "test_log_loss": {
      "four_features": 0.5095,
      "four_features_plus_elo": 0.4961
+    },
+    "bootstrap": 200,
+    "seed": 18,
+    "post_hoc": {
+     "gold_shrink_marginal_effect": 0.094,
+     "gold_shrink_linear_probability": 0.105,
+     "gold_x_elo_per_100": {
+      "log_odds": 0.0112,
+      "ci95": [
+       -0.0131,
+       0.0355
+      ]
+     }
     }
    },
    {
@@ -1322,6 +1361,19 @@
     "test_log_loss": {
      "four_features": 0.5148,
      "four_features_plus_elo": 0.4995
+    },
+    "bootstrap": 200,
+    "seed": 18,
+    "post_hoc": {
+     "gold_shrink_marginal_effect": 0.088,
+     "gold_shrink_linear_probability": 0.098,
+     "gold_x_elo_per_100": {
+      "log_odds": 0.0081,
+      "ci95": [
+       -0.0236,
+       0.0399
+      ]
+     }
     }
    }
   ]
