@@ -516,12 +516,12 @@ def staleness(games: pd.DataFrame, seed: int = 18, bootstrap: int = BOOTSTRAP) -
         before = games[games.patch.map(_version) < _version(patch)]
         fresh = make_models()["logistic_regression"].fit(before[x], before[y])
         target = here[y].to_numpy(float)
-        p_frozen = frozen.predict_proba(here[x])[:, 1]
-        p_fresh = fresh.predict_proba(here[x])[:, 1]
+        # Clipped as model.evaluate does, so a prediction of exactly 0 or 1 can't give inf.
+        p_frozen = np.clip(frozen.predict_proba(here[x])[:, 1], 1e-6, 1 - 1e-6)
+        p_fresh = np.clip(fresh.predict_proba(here[x])[:, 1], 1e-6, 1 - 1e-6)
         per_game = [
-            -(t * np.log(p) + (1 - t) * np.log(1 - p))
-            for p in (p_frozen, p_fresh)
-            for t in [target]
+            -(target * np.log(p_frozen) + (1 - target) * np.log(1 - p_frozen)),
+            -(target * np.log(p_fresh) + (1 - target) * np.log(1 - p_fresh)),
         ]
         losses.append(per_game[0] - per_game[1])
         rows.append(
