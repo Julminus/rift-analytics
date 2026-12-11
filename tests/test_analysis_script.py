@@ -199,3 +199,18 @@ def test_team_strength_shrinks_gold_when_strength_drives_both() -> None:
     assert out["elo_per_100"]["log_odds"] > 0
     loss = out["test_log_loss"]
     assert loss["four_features_plus_elo"] < loss["four_features"]
+
+
+def test_elo_before_sorts_by_date_and_counts_prior_games() -> None:
+    results = pd.DataFrame(
+        {
+            "gameid": ["b", "a", "c"],
+            "game_date": pd.to_datetime(["2026-01-02", "2026-01-01", "2026-01-03"]),
+            "blue": [1, 1, 1],
+            "red": [2, 2, 2],
+            "blue_win": [1, 1, 1],
+        }
+    )
+    out = a.elo_before(results, k=20).set_index("gameid")
+    assert out.loc["a", "elo_diff"] == 0  # the earliest game, whatever the row order
+    assert out.min_prior_games.to_dict() == {"a": 0, "b": 1, "c": 2}

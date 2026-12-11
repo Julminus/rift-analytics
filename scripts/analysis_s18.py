@@ -384,6 +384,8 @@ def comebacks(g: pd.DataFrame) -> dict[str, Any]:
 def elo_before(results: pd.DataFrame, k: float) -> pd.DataFrame:
     """Each game's ratings and prior game counts before it was played, oldest first: start at
     1,500, winner gains k * (1 - expected), no side advantage, one pool for every league."""
+    if "game_date" in results:  # chronology is the whole point; don't trust the caller's order
+        results = results.sort_values(["game_date", "gameid"], kind="stable")
     rating: dict[Any, float] = {}
     played: dict[Any, int] = {}
     rows = []
@@ -460,6 +462,38 @@ def team_strength(
         "gold_shrink_ci95": [round(float(lo), 3), round(float(hi), 3)],
         "corr_elo_gold15": round(float(np.corrcoef(d.elo_diff, d.gold15)[0, 1]), 3),
         "test_log_loss": held_out,
+        "bootstrap": bootstrap,
+        "seed": seed,
+        "post_hoc": _post_hoc(xa, xb, y, gold, elo),
+    }
+
+
+def _post_hoc(
+    xa: np.ndarray, xb: np.ndarray, y: np.ndarray, gold: np.ndarray, elo: np.ndarray
+) -> dict[str, Any]:
+    """Added after the first review, so not pre-registered: a log-odds coefficient grows when
+    any other predictor of the result joins the model (logistic regression isn't collapsible),
+    so the shrink is also given on the probability scale, and the gold x Elo interaction tests
+    whether a lead is worth the same between teams of different strength."""
+
+    def ame(x: np.ndarray) -> float:  # average marginal effect of 1,000 gold on P(win)
+        b, _, _ = logit_fit(x, y)
+        p = 1 / (1 + np.exp(-(x @ b)))
+        return float(np.mean(p * (1 - p)) * b[1])
+
+    def lpm(x: np.ndarray) -> float:  # linear probability model, OLS
+        return float(np.linalg.lstsq(x, y, rcond=None)[0][1])
+
+    ame_a, ame_b = ame(xa), ame(xb)
+    lpm_a, lpm_b = lpm(xa), lpm(xb)
+    bi, si, _ = logit_fit(np.column_stack([xb, gold * elo]), y)
+    return {
+        "gold_shrink_marginal_effect": round((ame_a - ame_b) / ame_a, 3),
+        "gold_shrink_linear_probability": round((lpm_a - lpm_b) / lpm_a, 3),
+        "gold_x_elo_per_100": {
+            "log_odds": round(bi[3], 4),
+            "ci95": [round(bi[3] - Z * si[3], 4), round(bi[3] + Z * si[3], 4)],
+        },
     }
 
 
