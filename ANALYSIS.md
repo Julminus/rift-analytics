@@ -165,11 +165,16 @@ quote; "the model says 72.4%" is false precision.
 **Does it go stale from patch to patch?** Not in 2026. As written down before the run
 ([`docs/prereg-s18c-staleness.md`](docs/prereg-s18c-staleness.md)), the shipped model (fitted
 once on 16.01–16.15) was compared on each of the six test patches with the same pipeline
-re-fitted on every earlier patch. Re-training changed the pooled log loss on the 2,312 test
-games by −0.0001 (bootstrap −0.0004 to 0.0001): nothing, as expected (the expectation was
-"less than 0.005"). Per patch, the two never differ by more than 0.0025 (16.23, 19 games).
-Patches change champions and items, but what a 15-minute gold, XP, CS and kill lead is worth
-barely moved within the year.
+re-fitted on every earlier patch. Re-training gained nothing: the pooled log loss on the
+2,312 test games was 0.0001 *worse* with it (frozen minus re-trained −0.0001, bootstrap
+−0.0004 to 0.0001), as expected (the expectation was "less than 0.005"). Per patch, the two
+never differ by more than 0.0025 (16.23, 19 games). Two things limit what that shows: the
+re-trained fit always includes all 7,474 games of the frozen one and adds only 620 to 2,293
+newer ones, and on 16.16 (620 of the 2,312 test games) the two are the same model by
+construction, which pulls the pooled difference toward zero. Patches also overlap in time,
+so "every earlier patch" includes some games played after the test patch began, as in the
+main split. So the narrow finding: adding the newer patches to the training data didn't
+improve predictions within 2026.
 
 **What the model can't see:** the draft, the scaling of the two compositions, who is on the
 map at 15:00, dragon soul, objective timers, and team quality. It is the state of the game at

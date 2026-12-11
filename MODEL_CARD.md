@@ -111,7 +111,8 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   whole dates.
 - **Patch drift.** A model trained on older patches is scored on newer ones on purpose, and
   it is not re-trained as the game changes. On 2026 that cost nothing measurable: re-fitting
-  before each test patch changed the pooled log loss by −0.0001 (−0.0004 to 0.0001;
+  before each test patch made the pooled log loss 0.0001 worse (gain −0.0001, −0.0004 to
+  0.0001; a weak test, since the re-fit is mostly the same data;
   [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)). A new season may differ.
 - **Not for betting.** It is a description of past games, with no claim about future ones.
 

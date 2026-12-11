@@ -420,7 +420,7 @@ checked against the results files, not against the games.
    prediction input has no teams; `predictWinProbability` could take two team ids and look
    their ratings up.
 3. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
-   (log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
+   (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break.
 
 ## License
