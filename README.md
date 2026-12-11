@@ -40,7 +40,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 147, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 148, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## What the 2026 season says
 
@@ -419,8 +419,9 @@ checked against the results files, not against the games.
    ([`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team)), but the
    prediction input has no teams; `predictWinProbability` could take two team ids and look
    their ratings up.
-3. **Re-train by patch.** The model is trained once; scoring it patch by patch would show
-   how fast it goes stale.
+3. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
+   (log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
+   new season, with a new map or objectives, is where it could break.
 
 ## License
 

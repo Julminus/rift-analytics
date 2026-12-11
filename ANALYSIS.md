@@ -162,6 +162,15 @@ the 95% interval of the observed blue win rate. The exception is the 30–40% bi
 miss in two runs is expected by chance. On air: "the model says 72%" is a fair number to
 quote; "the model says 72.4%" is false precision.
 
+**Does it go stale from patch to patch?** Not in 2026. As written down before the run
+([`docs/prereg-s18c-staleness.md`](docs/prereg-s18c-staleness.md)), the shipped model (fitted
+once on 16.01–16.15) was compared on each of the six test patches with the same pipeline
+re-fitted on every earlier patch. Re-training changed the pooled log loss on the 2,312 test
+games by −0.0001 (bootstrap −0.0004 to 0.0001): nothing, as expected (the expectation was
+"less than 0.005"). Per patch, the two never differ by more than 0.0025 (16.23, 19 games).
+Patches change champions and items, but what a 15-minute gold, XP, CS and kill lead is worth
+barely moved within the year.
+
 **What the model can't see:** the draft, the scaling of the two compositions, who is on the
 map at 15:00, dragon soul, objective timers, and team quality. It is the state of the game at
 15, not a preview of the next 15 minutes.

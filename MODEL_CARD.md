@@ -109,8 +109,10 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   an older patch can still be played after a newer one has started, and a few training
   games can be later than the first test game. The split keeps whole patches apart, not
   whole dates.
-- **Patch drift.** A model trained on older patches is scored on newer ones on purpose, but
-  it is not re-trained as the game changes.
+- **Patch drift.** A model trained on older patches is scored on newer ones on purpose, and
+  it is not re-trained as the game changes. On 2026 that cost nothing measurable: re-fitting
+  before each test patch changed the pooled log loss by −0.0001 (−0.0004 to 0.0001;
+  [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)). A new season may differ.
 - **Not for betting.** It is a description of past games, with no claim about future ones.
 
 ## How to reproduce
