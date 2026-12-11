@@ -628,8 +628,14 @@
     0.5286
    ],
    "note": "blue win probability with every 15-minute difference at zero",
-   "share_of_blue_log_odds": 0.445,
-   "share_ci95": [
+   "blue_win_rate_without_side_term": 0.526,
+   "share_after_15_averaged": 0.296,
+   "share_after_15_averaged_ci95": [
+    0.081,
+    0.44
+   ],
+   "share_after_15_at_even_state": 0.446,
+   "share_after_15_at_even_state_ci95": [
     0.124,
     0.66
    ],
