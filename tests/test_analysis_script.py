@@ -166,3 +166,36 @@ def test_dragon_value_signs() -> None:
     assert out["first_dragon"]["gold_equivalent"] > 0
     assert out["with_xp_cs_kills"]["first_dragon"]["log_odds"] > 0
     assert out["red_first_dragon"]["wins"] == len(g) - g.blue_first_dragon.sum()
+
+
+def test_elo_before_uses_ratings_from_before_each_game() -> None:
+    results = pd.DataFrame(
+        {"gameid": ["g1", "g2", "g3"], "blue": [1, 1, 3], "red": [2, 2, 1], "blue_win": [1, 1, 0]}
+    )
+    out = a.elo_before(results, k=20)
+    assert out.elo_diff.tolist()[0] == 0  # both start at 1,500
+    assert out.elo_diff.tolist()[1] == pytest.approx(20.0)  # 1 won the first: +10 / -10
+    # g3: team 3 (new, 1,500) against team 1, who won twice; team 1 is red, so blue - red < 0.
+    assert out.elo_diff.tolist()[2] < -10
+    assert out.min_prior_games.tolist() == [0, 1, 0]
+
+
+def test_team_strength_shrinks_gold_when_strength_drives_both() -> None:
+    rng = np.random.default_rng(7)
+    teams, n = 40, 6000
+    strength = rng.normal(0, 1, teams)
+    blue, red = rng.integers(0, teams, n), rng.integers(0, teams, n)
+    red = np.where(red == blue, (red + 1) % teams, red)
+    gap = strength[blue] - strength[red]
+    gold = (1500 * gap + rng.normal(0, 2000, n)).round()  # stronger teams get leads
+    win = (rng.random(n) < 1 / (1 + np.exp(-(gold / 1800 + gap)))).astype(int)
+    g = games(n, ("A",), seed=7).assign(
+        gameid=[f"g{i}" for i in range(n)], gold15=gold, blue_win=win, patch="1"
+    )
+    g.loc[n - 1000 :, "patch"] = "2"
+    results = pd.DataFrame({"gameid": g.gameid, "blue": blue, "red": red, "blue_win": win})
+    out = a.team_strength(g, results, ["2"], bootstrap=20)
+    assert out["gold_shrink"] > 0.1
+    assert out["elo_per_100"]["log_odds"] > 0
+    loss = out["test_log_loss"]
+    assert loss["four_features_plus_elo"] < loss["four_features"]

@@ -30,6 +30,15 @@ MIN_LEAGUE_GAMES = 250  # leagues with fewer games get intervals too wide to com
 MIN_COMEBACK_GAMES = 60  # games behind by 2k+ needed before a league's comeback rate is shown
 BOOTSTRAP = 1000
 
+# Every game with a result, partial ones too, for the Elo ratings (docs/prereg-s18b-...).
+ALL_RESULTS = """
+select b.gameid, b.game_date, b.team_key as blue, r.team_key as red, b.result::int as blue_win
+from fact_game as b
+join fact_game as r on r.gameid = b.gameid and r.side = 'Red'
+where b.side = 'Blue' and b.result is not null
+order by b.game_date, b.gameid
+"""
+
 GAMES = """
 select
     b.gameid,
@@ -372,6 +381,88 @@ def comebacks(g: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+def elo_before(results: pd.DataFrame, k: float) -> pd.DataFrame:
+    """Each game's ratings and prior game counts before it was played, oldest first: start at
+    1,500, winner gains k * (1 - expected), no side advantage, one pool for every league."""
+    rating: dict[Any, float] = {}
+    played: dict[Any, int] = {}
+    rows = []
+    for gid, blue, red, won in results[["gameid", "blue", "red", "blue_win"]].itertuples(
+        index=False
+    ):
+        rb, rr = rating.get(blue, 1500.0), rating.get(red, 1500.0)
+        rows.append((gid, rb - rr, min(played.get(blue, 0), played.get(red, 0))))
+        delta = k * (won - 1 / (1 + 10 ** (-(rb - rr) / 400)))
+        rating[blue], rating[red] = rb + delta, rr - delta
+        played[blue], played[red] = played.get(blue, 0) + 1, played.get(red, 0) + 1
+    return pd.DataFrame(rows, columns=["gameid", "elo_diff", "min_prior_games"])
+
+
+def _log_loss(y: np.ndarray, p: np.ndarray) -> float:
+    p = np.clip(p, 1e-12, 1 - 1e-12)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+def team_strength(
+    g: pd.DataFrame,
+    results: pd.DataFrame,
+    test_patches: list[str],
+    k: float = 20,
+    min_games: int = 10,
+    seed: int = 18,
+    bootstrap: int = BOOTSTRAP,
+) -> dict[str, Any]:
+    """S18b, as pre-registered in docs/prereg-s18b-team-strength.md: does gold's coefficient
+    shrink once the Elo difference before the game is in the model?"""
+    d = g.merge(elo_before(results, k), on="gameid")
+    d = d[d.min_prior_games >= min_games].reset_index(drop=True)
+    y = d.blue_win.to_numpy(float)
+    one, gold, elo = np.ones(len(d)), (d.gold15 / 1000).to_numpy(), (d.elo_diff / 100).to_numpy()
+    xa, xb = np.column_stack([one, gold]), np.column_stack([one, gold, elo])
+
+    def shrink(idx: np.ndarray) -> float:
+        ba, _, _ = logit_fit(xa[idx], y[idx])
+        bb, _, _ = logit_fit(xb[idx], y[idx])
+        return float((ba[1] - bb[1]) / ba[1])
+
+    ba, sa, _ = logit_fit(xa, y)
+    bb, sb, _ = logit_fit(xb, y)
+    rng = np.random.default_rng(seed)
+    boots = [shrink(rng.integers(0, len(d), len(d))) for _ in range(bootstrap)]
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    # Held-out: the model's four features with and without Elo, on the model's patch split.
+    feats = np.column_stack([one, gold, d.xp15 / 1000, d.cs15 / 10, d.kills15])
+    test = d.patch.isin(test_patches).to_numpy()
+    held_out = {}
+    for name, x in (
+        ("four_features", feats),
+        ("four_features_plus_elo", np.column_stack([feats, elo])),
+    ):
+        b, _, _ = logit_fit(x[~test], y[~test])
+        held_out[name] = round(_log_loss(y[test], 1 / (1 + np.exp(-(x[test] @ b)))), 4)
+
+    def coef(beta: np.ndarray, se: np.ndarray, i: int) -> dict[str, Any]:
+        return {
+            "log_odds": round(beta[i], 4),
+            "ci95": [round(beta[i] - Z * se[i], 4), round(beta[i] + Z * se[i], 4)],
+        }
+
+    return {
+        "k": k,
+        "min_prior_games": min_games,
+        "games": len(d),
+        "train_games": int((~test).sum()),
+        "test_games": int(test.sum()),
+        "gold_per_1000_without_elo": coef(ba, sa, 1),
+        "gold_per_1000_with_elo": coef(bb, sb, 1),
+        "elo_per_100": coef(bb, sb, 2),
+        "gold_shrink": round((ba[1] - bb[1]) / ba[1], 3),
+        "gold_shrink_ci95": [round(float(lo), 3), round(float(hi), 3)],
+        "corr_elo_gold15": round(float(np.corrcoef(d.elo_diff, d.gold15)[0, 1]), 3),
+        "test_log_loss": held_out,
+    }
+
+
 def calibration(model_json: dict[str, Any]) -> dict[str, Any]:
     """The chosen model's held-out calibration (from `train --json`), each bin with the Wilson
     interval of its observed rate; a bin is flagged when its mean prediction is outside it."""
@@ -493,9 +584,11 @@ def main() -> None:
     engine = create_engine(args.database_url or database_url())
     with engine.connect() as conn:
         g = pd.read_sql_query(text(GAMES), conn)
+        results = pd.read_sql_query(text(ALL_RESULTS), conn)
         in_file = conn.execute(text(FILE_COUNTS)).mappings().one()
     for c in ("gold15", "xp15", "cs15", "kills15", "game_length_s"):
         g[c] = g[c].astype(float)
+    model_json = json.loads(args.model_json.read_text(encoding="utf-8"))
     res: dict[str, Any] = {
         "data": {
             "games_in_database": in_file["games"],
@@ -513,7 +606,15 @@ def main() -> None:
         "side": side(g),
         "dragon_value": dragon_value(g),
         "comebacks": comebacks(g),
-        "calibration": calibration(json.loads(args.model_json.read_text(encoding="utf-8"))),
+        "calibration": calibration(model_json),
+    }
+    test_patches = model_json["test_patches"]
+    res["team_strength"] = {
+        "main": team_strength(g, results, test_patches),
+        "sensitivity": [
+            team_strength(g, results, test_patches, k=k, min_games=m, bootstrap=200)
+            for k, m in ((10, 10), (30, 10), (20, 20))
+        ],
     }
     args.json.parent.mkdir(parents=True, exist_ok=True)
     # LF on every OS, so a re-run reproduces the committed file byte for byte.
