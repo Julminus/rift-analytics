@@ -1170,6 +1170,89 @@
   ],
   "bins_outside": 1
  },
+ "staleness": {
+  "frozen_trained_on": [
+   "16.01",
+   "16.02",
+   "16.03",
+   "16.04",
+   "16.05",
+   "16.06",
+   "16.07",
+   "16.08",
+   "16.09",
+   "16.10",
+   "16.11",
+   "16.12",
+   "16.13",
+   "16.14",
+   "16.15"
+  ],
+  "patches": [
+   {
+    "patch": "16.16",
+    "games": 620,
+    "trained_on_games": 7474,
+    "log_loss_frozen": 0.5357,
+    "log_loss_retrained": 0.5357,
+    "brier_frozen": 0.1789,
+    "brier_retrained": 0.1789
+   },
+   {
+    "patch": "16.17",
+    "games": 782,
+    "trained_on_games": 8094,
+    "log_loss_frozen": 0.509,
+    "log_loss_retrained": 0.5096,
+    "brier_frozen": 0.1707,
+    "brier_retrained": 0.1709
+   },
+   {
+    "patch": "16.18",
+    "games": 539,
+    "trained_on_games": 8876,
+    "log_loss_frozen": 0.4633,
+    "log_loss_retrained": 0.463,
+    "brier_frozen": 0.1544,
+    "brier_retrained": 0.1543
+   },
+   {
+    "patch": "16.20",
+    "games": 320,
+    "trained_on_games": 9415,
+    "log_loss_frozen": 0.488,
+    "log_loss_retrained": 0.4882,
+    "brier_frozen": 0.164,
+    "brier_retrained": 0.164
+   },
+   {
+    "patch": "16.22",
+    "games": 32,
+    "trained_on_games": 9735,
+    "log_loss_frozen": 0.4961,
+    "log_loss_retrained": 0.496,
+    "brier_frozen": 0.1635,
+    "brier_retrained": 0.1635
+   },
+   {
+    "patch": "16.23",
+    "games": 19,
+    "trained_on_games": 9767,
+    "log_loss_frozen": 0.5968,
+    "log_loss_retrained": 0.5943,
+    "brier_frozen": 0.1859,
+    "brier_retrained": 0.1858
+   }
+  ],
+  "test_games": 2312,
+  "mean_gain_from_retraining": -0.0001,
+  "mean_gain_ci95": [
+   -0.0004,
+   0.0001
+  ],
+  "bootstrap": 1000,
+  "seed": 18
+ },
  "team_strength": {
   "main": {
    "k": 20,
