@@ -1,9 +1,56 @@
 {
  "data": {
+  "games_in_database": 9966,
+  "partial": 167,
+  "complete_without_15_minute_data": 13,
   "games": 9786,
   "first_game": "2026-01-08 17:08:27",
   "last_game": "2026-12-06 20:07:22",
   "leagues": 42,
+  "games_by_league": {
+   "LAS": 576,
+   "LPL": 536,
+   "EM": 524,
+   "LCK": 502,
+   "LCKC": 491,
+   "LEC": 382,
+   "AL": 365,
+   "LJL": 363,
+   "PRM": 322,
+   "LCP": 301,
+   "CBLOL": 299,
+   "LCS": 283,
+   "NACL": 281,
+   "LIT": 280,
+   "LFL": 275,
+   "HLL": 268,
+   "ROL": 261,
+   "CD": 258,
+   "EWC": 232,
+   "TCL": 219,
+   "EBL": 213,
+   "RL": 211,
+   "NLC": 210,
+   "LES": 208,
+   "HC": 201,
+   "LRS": 187,
+   "LRN": 176,
+   "HM": 174,
+   "LPLOL": 162,
+   "VCS": 155,
+   "NL": 149,
+   "WLDs": 110,
+   "HW": 103,
+   "PCS": 86,
+   "WSCI": 85,
+   "MSI": 71,
+   "AM": 63,
+   "KeSPA Cup": 61,
+   "FST": 45,
+   "CCWS": 40,
+   "DCGI": 39,
+   "AC": 19
+  },
   "patches": [
    "16.01",
    "16.02",
@@ -576,7 +623,18 @@
     0.1145
    ],
    "win_prob": 0.5164,
-   "note": "blue win probability with every 15-minute difference at zero"
+   "win_prob_ci95": [
+    0.5043,
+    0.5286
+   ],
+   "note": "blue win probability with every 15-minute difference at zero",
+   "share_of_blue_log_odds": 0.445,
+   "share_ci95": [
+    0.124,
+    0.66
+   ],
+   "bootstrap": 1000,
+   "seed": 18
   },
   "same_rate_across_leagues": {
    "chi2": 16.13,
@@ -586,21 +644,31 @@
   }
  },
  "dragon_value": {
-  "games": 9786,
+  "games": 9779,
+  "games_without_a_first_dragon": 7,
+  "red_first_dragon": {
+   "games": 9779,
+   "wins": 5879,
+   "rate": 0.6012,
+   "ci95": [
+    0.5914,
+    0.6108
+   ]
+  },
   "bootstrap": 1000,
   "seed": 18,
   "first_dragon": {
-   "log_odds": 0.6471,
+   "log_odds": 0.6482,
    "ci95": [
-    0.5458,
-    0.7484
+    0.5469,
+    0.7495
    ],
    "gold_equivalent": 1170,
    "gold_equivalent_ci95": [
-    970,
-    1370
+    960,
+    1360
    ],
-   "blue_share": 0.3985
+   "blue_share": 0.3988
   },
   "first_blood": {
    "log_odds": -0.2105,
@@ -613,7 +681,19 @@
     -560,
     -190
    ],
-   "blue_share": 0.5169
+   "blue_share": 0.5168
+  },
+  "with_xp_cs_kills": {
+   "first_dragon": {
+    "log_odds": 0.6085,
+    "se": 0.0522,
+    "p": 2.15e-31
+   },
+   "first_blood": {
+    "log_odds": -0.1046,
+    "se": 0.0548,
+    "p": 0.0561
+   }
   },
   "first_dragon_team_wins_at_even_gold": {
    "games": 1402,
