@@ -129,3 +129,40 @@ def test_rate_with_no_games_is_valid_json() -> None:
     import json
 
     assert json.loads(json.dumps(a.rate(0, 0), allow_nan=False))["ci95"] is None
+
+
+def _sided(n: int, side_logit: float, gold_per_1k: float, blue_mean_gold: float) -> pd.DataFrame:
+    rng = np.random.default_rng(3)
+    g = games(n, ("A",), seed=3)
+    g["gold15"] = rng.normal(blue_mean_gold, 2500, n).round()
+    g["xp15"] = rng.normal(0, 800, n)
+    p = 1 / (1 + np.exp(-(side_logit + gold_per_1k * g.gold15 / 1000)))
+    g["blue_win"] = (rng.random(n) < p).astype(int)
+    return g
+
+
+def test_side_share_is_near_zero_when_the_edge_is_all_early() -> None:
+    # Blue's edge comes only from being ahead at 15 (no side term in the truth).
+    edge = a.side(_sided(20_000, 0.0, 0.55, 400))["blue_edge_at_equal_state"]
+    assert abs(edge["share_after_15_averaged"]) < 0.25
+    assert edge["share_after_15_averaged_ci95"][0] < 0 < edge["share_after_15_averaged_ci95"][1]
+
+
+def test_side_share_is_near_one_when_the_edge_is_all_late() -> None:
+    # Blue is never ahead on average; its whole edge is the side term.
+    edge = a.side(_sided(20_000, 0.3, 0.55, 0))["blue_edge_at_equal_state"]
+    assert 0.85 < edge["share_after_15_averaged"] < 1.15
+    # Non-collapsible: the side term at an even state overstates the marginal edge, which is
+    # why ANALYSIS.md leads with the averaged split.
+    assert edge["share_after_15_at_even_state"] > edge["share_after_15_averaged"]
+
+
+def test_dragon_value_signs() -> None:
+    g = games(3000, ("A",), seed=5)
+    rng = np.random.default_rng(5)
+    p = 1 / (1 + np.exp(-(g.gold15 / 1800 + 0.7 * (2 * g.blue_first_dragon - 1))))
+    g["blue_win"] = (rng.random(len(g)) < p).astype(int)
+    out = a.dragon_value(g)
+    assert out["first_dragon"]["gold_equivalent"] > 0
+    assert out["with_xp_cs_kills"]["first_dragon"]["log_odds"] > 0
+    assert out["red_first_dragon"]["wins"] == len(g) - g.blue_first_dragon.sum()

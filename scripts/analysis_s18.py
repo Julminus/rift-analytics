@@ -60,8 +60,17 @@ order by b.game_date, b.gameid
 
 
 FILE_COUNTS = """
-select count(*) as games, count(*) filter (where data_completeness = 'partial') as partial
-from fact_game where side = 'Blue'
+select
+    count(*) as games,
+    count(*) filter (where b.data_completeness = 'partial') as partial,
+    count(*) filter (
+        where b.data_completeness = 'complete'
+          and (b.golddiffat15 is null or b.xpdiffat15 is null or b.csdiffat15 is null
+               or b.killsat15 is null or r.killsat15 is null)
+    ) as complete_without_15
+from fact_game as b
+join fact_game as r on r.gameid = b.gameid and r.side = 'Red'
+where b.side = 'Blue'
 """
 
 
@@ -213,9 +222,14 @@ def by_league(g: pd.DataFrame) -> dict[str, Any]:
 
 
 def side(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
-    """Q3: where does blue's edge come from: the first 15 minutes, or after? The share left
-    at equal state is the intercept of win ~ the four 15-minute differences over blue's total
-    log-odds; its interval is a seeded bootstrap over games."""
+    """Q3: where does blue's edge come from: the first 15 minutes, or after? Fit win ~ the four
+    15-minute differences; the intercept is blue's edge with the state held level. Two ways to
+    turn it into "the share of blue's edge left after 15" (logistic regression isn't
+    collapsible, so they differ):
+    - averaged: blue's win rate minus the mean prediction with the intercept removed (the games'
+      own states kept), over blue's win rate minus 50%;
+    - at an even state: sigmoid(intercept) - 50%, over blue's win rate minus 50%.
+    Both intervals come from one seeded bootstrap over games."""
     n = len(g)
     gold = g.gold15
     mean = gold.mean()
@@ -225,14 +239,16 @@ def side(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
     y = g.blue_win.to_numpy(float)
     beta, se, _ = logit_fit(X, y)
 
-    def share(idx: np.ndarray) -> float:
+    def shares(idx: np.ndarray) -> tuple[float, float]:
         b, _, _ = logit_fit(X[idx], y[idx])
-        rate_ = y[idx].mean()
-        return float(b[0] / math.log(rate_ / (1 - rate_)))
+        edge = y[idx].mean() - 0.5
+        no_side = (1 / (1 + np.exp(-(X[idx, 1:] @ b[1:])))).mean()
+        return float((y[idx].mean() - no_side) / edge), float((sigmoid(b[0]) - 0.5) / edge)
 
     rng = np.random.default_rng(seed)
-    shares = [share(rng.integers(0, n, n)) for _ in range(BOOTSTRAP)]
-    share_lo, share_hi = np.percentile(shares, [2.5, 97.5])
+    boot = np.array([shares(rng.integers(0, n, n)) for _ in range(BOOTSTRAP)])
+    avg_share, even_share = shares(np.arange(n))
+    (avg_lo, even_lo), (avg_hi, even_hi) = np.percentile(boot, [2.5, 97.5], axis=0)
     # Homogeneity across leagues of the blue win rate (leagues with enough games).
     counts = g.league.value_counts()
     big = g[g.league.isin(counts[counts >= MIN_LEAGUE_GAMES].index)]
@@ -253,8 +269,16 @@ def side(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
                 round(sigmoid(beta[0] + Z * se[0]), 4),
             ],
             "note": "blue win probability with every 15-minute difference at zero",
-            "share_of_blue_log_odds": round(share(np.arange(n)), 3),
-            "share_ci95": [round(float(share_lo), 3), round(float(share_hi), 3)],
+            "blue_win_rate_without_side_term": round(
+                float((1 / (1 + np.exp(-(X[:, 1:] @ beta[1:])))).mean()), 4
+            ),
+            "share_after_15_averaged": round(avg_share, 3),
+            "share_after_15_averaged_ci95": [round(float(avg_lo), 3), round(float(avg_hi), 3)],
+            "share_after_15_at_even_state": round(even_share, 3),
+            "share_after_15_at_even_state_ci95": [
+                round(float(even_lo), 3),
+                round(float(even_hi), 3),
+            ],
             "bootstrap": BOOTSTRAP,
             "seed": seed,
         },
@@ -476,7 +500,7 @@ def main() -> None:
         "data": {
             "games_in_database": in_file["games"],
             "partial": in_file["partial"],
-            "complete_without_15_minute_data": in_file["games"] - in_file["partial"] - len(g),
+            "complete_without_15_minute_data": in_file["complete_without_15"],
             "games": len(g),
             "first_game": str(g.game_date.min()),
             "last_game": str(g.game_date.max()),
