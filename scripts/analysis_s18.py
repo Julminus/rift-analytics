@@ -1,8 +1,9 @@
 """The numbers and charts behind ANALYSIS.md, from whatever year is loaded.
 
-    RIFT_DATABASE_URL=... uv run python scripts/analysis_s18.py \
+    uv run python scripts/analysis_s18.py \
         --json docs/results/analysis-s18.json --img docs/img
 
+It reads the database the CLI does ($RIFT_DATABASE_URL, else the compose Postgres).
 Every number ANALYSIS.md quotes comes from the JSON this writes; the charts go to
 docs/img/s18-*.png. One row per complete game, from blue's point of view (as the model).
 Intervals are 95%: Wilson for rates, the inverse Hessian for logistic coefficients, and a
@@ -14,7 +15,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sqlalchemy import create_engine, text
+
+from rift_analytics.db import database_url
 
 Z = 1.959963984540054
 MIN_LEAGUE_GAMES = 250  # leagues with fewer games get intervals too wide to compare
@@ -39,6 +41,7 @@ select
     b.csdiffat15 as cs15,
     b.killsat15 - r.killsat15 as kills15,
     b.first_dragon::int as blue_first_dragon,
+    r.first_dragon::int as red_first_dragon,
     b.first_blood::int as blue_first_blood,
     b.game_length_s,
     b.playoffs,
@@ -53,6 +56,12 @@ where b.side = 'Blue'
   and b.killsat15 is not null and r.killsat15 is not null
   and b.result is not null
 order by b.game_date, b.gameid
+"""
+
+
+FILE_COUNTS = """
+select count(*) as games, count(*) filter (where data_completeness = 'partial') as partial
+from fact_game where side = 'Blue'
 """
 
 
@@ -96,7 +105,7 @@ def rate(wins: int, n: int) -> dict[str, Any]:
         "games": n,
         "wins": wins,
         "rate": round(wins / n, 4) if n else None,
-        "ci95": [round(lo, 4), round(hi, 4)],
+        "ci95": [round(lo, 4), round(hi, 4)] if n else None,  # NaN isn't valid JSON
     }
 
 
@@ -203,15 +212,27 @@ def by_league(g: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def side(g: pd.DataFrame) -> dict[str, Any]:
-    """Q3: where does blue's edge come from: the first 15 minutes, or after?"""
+def side(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
+    """Q3: where does blue's edge come from: the first 15 minutes, or after? The share left
+    at equal state is the intercept of win ~ the four 15-minute differences over blue's total
+    log-odds; its interval is a seeded bootstrap over games."""
     n = len(g)
     gold = g.gold15
     mean = gold.mean()
     sem = gold.std(ddof=1) / math.sqrt(n)
     even = g[gold.abs() < 500]
     X = np.column_stack([np.ones(n), gold / 1000, g.xp15 / 1000, g.cs15 / 10, g.kills15])
-    beta, se, _ = logit_fit(X, g.blue_win.to_numpy(float))
+    y = g.blue_win.to_numpy(float)
+    beta, se, _ = logit_fit(X, y)
+
+    def share(idx: np.ndarray) -> float:
+        b, _, _ = logit_fit(X[idx], y[idx])
+        rate_ = y[idx].mean()
+        return float(b[0] / math.log(rate_ / (1 - rate_)))
+
+    rng = np.random.default_rng(seed)
+    shares = [share(rng.integers(0, n, n)) for _ in range(BOOTSTRAP)]
+    share_lo, share_hi = np.percentile(shares, [2.5, 97.5])
     # Homogeneity across leagues of the blue win rate (leagues with enough games).
     counts = g.league.value_counts()
     big = g[g.league.isin(counts[counts >= MIN_LEAGUE_GAMES].index)]
@@ -227,7 +248,15 @@ def side(g: pd.DataFrame) -> dict[str, Any]:
             "intercept_log_odds": round(beta[0], 4),
             "ci95": [round(beta[0] - Z * se[0], 4), round(beta[0] + Z * se[0], 4)],
             "win_prob": round(sigmoid(beta[0]), 4),
+            "win_prob_ci95": [
+                round(sigmoid(beta[0] - Z * se[0]), 4),
+                round(sigmoid(beta[0] + Z * se[0]), 4),
+            ],
             "note": "blue win probability with every 15-minute difference at zero",
+            "share_of_blue_log_odds": round(share(np.arange(n)), 3),
+            "share_ci95": [round(float(share_lo), 3), round(float(share_hi), 3)],
+            "bootstrap": BOOTSTRAP,
+            "seed": seed,
         },
         "same_rate_across_leagues": {
             "chi2": round(chi2, 2),
@@ -240,8 +269,12 @@ def side(g: pd.DataFrame) -> dict[str, Any]:
 
 def dragon_value(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
     """Q4: first dragon and first blood, in gold at 15. win ~ gold + first dragon + first blood;
-    each objective's coefficient over gold's, times 1,000. The bootstrap resamples games."""
-    d = g.dropna(subset=["blue_first_dragon", "blue_first_blood"]).reset_index(drop=True)
+    each objective's coefficient over gold's, times 1,000. The bootstrap resamples games.
+    Games where neither side has first dragon are left out, so 0 means red took it. A second
+    fit adds XP, CS and kill differences, to see which effect survives them."""
+    known = g.dropna(subset=["blue_first_dragon", "red_first_dragon", "blue_first_blood"])
+    nobody = (known.blue_first_dragon == 0) & (known.red_first_dragon == 0)
+    d = known[~nobody].reset_index(drop=True)
     X = np.column_stack([np.ones(len(d)), d.gold15 / 1000, d.blue_first_dragon, d.blue_first_blood])
     y = d.blue_win.to_numpy(float)
     beta, se, _ = logit_fit(X, y)
@@ -252,7 +285,13 @@ def dragon_value(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
         b, _, _ = logit_fit(X[idx], y[idx])
         boots.append([b[2] / b[1] * 1000, b[3] / b[1] * 1000])
     boots_a = np.array(boots)
-    out: dict[str, Any] = {"games": len(d), "bootstrap": BOOTSTRAP, "seed": seed}
+    out: dict[str, Any] = {
+        "games": len(d),
+        "games_without_a_first_dragon": int(nobody.sum()),
+        "red_first_dragon": rate(int(len(d) - d.blue_first_dragon.sum()), len(d)),
+        "bootstrap": BOOTSTRAP,
+        "seed": seed,
+    }
     for i, name in ((2, "first_dragon"), (3, "first_blood")):
         lo, hi = np.percentile(boots_a[:, i - 2], [2.5, 97.5])
         out[name] = {
@@ -262,6 +301,16 @@ def dragon_value(g: pd.DataFrame, seed: int = 18) -> dict[str, Any]:
             "gold_equivalent_ci95": [int(round(lo, -1)), int(round(hi, -1))],
             "blue_share": round(float(X[:, i].mean()), 4),
         }
+    full = np.column_stack([X, d.xp15 / 1000, d.cs15 / 10, d.kills15])
+    fb, fse, _ = logit_fit(full, y)
+    out["with_xp_cs_kills"] = {
+        name: {
+            "log_odds": round(fb[i], 4),
+            "se": round(fse[i], 4),
+            "p": float(f"{2 * stats.norm.sf(abs(fb[i] / fse[i])):.3g}"),
+        }
+        for i, name in ((2, "first_dragon"), (3, "first_blood"))
+    }
     # Raw: at even gold (within 500), how often does the first-dragon team win?
     even = d[d.gold15.abs() < 500]
     fd_won = even.blue_first_dragon == even.blue_win
@@ -415,21 +464,24 @@ def main() -> None:
     ap.add_argument("--json", type=Path, required=True)
     ap.add_argument("--img", type=Path, default=None, help="write the charts here")
     ap.add_argument("--model-json", type=Path, default=Path("docs/results/model-s18.json"))
-    ap.add_argument("--database-url", default=os.environ.get("RIFT_DATABASE_URL"))
+    ap.add_argument("--database-url", default=None, help="default: as the CLI")
     args = ap.parse_args()
-    if not args.database_url:
-        raise SystemExit("set RIFT_DATABASE_URL or pass --database-url")
-    engine = create_engine(args.database_url)
+    engine = create_engine(args.database_url or database_url())
     with engine.connect() as conn:
         g = pd.read_sql_query(text(GAMES), conn)
+        in_file = conn.execute(text(FILE_COUNTS)).mappings().one()
     for c in ("gold15", "xp15", "cs15", "kills15", "game_length_s"):
         g[c] = g[c].astype(float)
     res: dict[str, Any] = {
         "data": {
+            "games_in_database": in_file["games"],
+            "partial": in_file["partial"],
+            "complete_without_15_minute_data": in_file["games"] - in_file["partial"] - len(g),
             "games": len(g),
             "first_game": str(g.game_date.min()),
             "last_game": str(g.game_date.max()),
             "leagues": int(g.league.nunique()),
+            "games_by_league": {k: int(v) for k, v in g.league.value_counts().items()},
             "patches": sorted(g.patch.dropna().unique().tolist()),
         },
         "gold_lead": gold_lead(g),

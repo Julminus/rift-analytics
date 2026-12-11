@@ -3265,6 +3265,8 @@ dev = [
     { name = "pytest-cov" },
     { name = "rift-analytics", extra = ["api"] },
     { name = "ruff" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 notebook = [
     { name = "ipykernel" },
@@ -3302,6 +3304,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "rift-analytics", extras = ["api"] },
     { name = "ruff", specifier = ">=0.8" },
+    { name = "scipy", specifier = ">=1.14" },
 ]
 notebook = [
     { name = "ipykernel", specifier = ">=7.4.0" },
