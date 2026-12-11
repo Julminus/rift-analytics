@@ -187,23 +187,27 @@ in, below the expected 10–30%. Stronger teams do get leads (the Elo difference
 difference at 15 correlate at 0.36). K = 10, K = 30 and a 20-game minimum give 5.2%, 6.1%
 and 5.7%.
 
-**Read with two corrections, both added after a review, so not registered:**
+**Two post-hoc caveats (added after a review, not registered):**
 
-- **The scale.** A logistic coefficient grows whenever another predictor of the result joins
-  the model, even one unrelated to gold, so the 5.8% understates how much Elo takes from
-  gold. On the probability scale (gold's average marginal effect) the shrink is **9.0%**, and
-  in a linear probability model **10.0%**: the bottom edge of the expected range, not below
-  it.
-- **Elo is a rough measure of strength.** Ten games deep, K = 20, and 42 leagues linked only
-  through international events: a noisy rating removes less of the confounding than true
-  strength would. So these numbers are a floor on how much of a lead's value is team
-  strength, not an estimate of it.
+- **The scale.** A logistic coefficient tends to grow whenever another predictor of the
+  result joins the model, even one unrelated to gold, so the 5.8% understates the change in
+  gold's association once Elo is adjusted for. On the probability scale (gold's average
+  marginal effect) the change is 9.0%, and in a linear probability model 10.0% (no interval
+  computed for either). The registered 10–30% was for the log-odds scale, so these aren't
+  held against it.
+- **Elo is a rough measure of strength.** Ten games deep, K = 20, and leagues linked only
+  through a few international events: a noisy rating likely adjusts for less than true
+  strength would, so treat these changes as smaller than the true one, not as a share of a
+  lead's value.
 
-**What does hold:**
+**Also post hoc:** an added gold × Elo interaction is 0.011 per 100 Elo points of gap
+(−0.019 to 0.041), so there is no sign that a lead's value depends on whether the leading
+team is the stronger one; the interval allows gold's coefficient to move by roughly −4% to
++8% per 100 points of gap. (It doesn't test whether leads matter more between two strong
+teams than between two weak ones.)
 
-- **A lead is worth about the same between strong and weak teams.** An added gold × Elo
-  interaction is 0.011 per 100 Elo points (−0.019 to 0.041; post hoc): no sign that a lead
-  is worth more or less when the stronger team holds it.
+**Registered, and it held up:**
+
 - **Team strength adds to the prediction.** On the model's split (trained on 16.01–16.15,
   tested on the 2,085 of these games from 16.16–16.23), adding the Elo difference to the four
   15-minute features lowers the test log loss from 0.5095 to **0.4964**, more than the
@@ -217,8 +221,8 @@ they don't compare with section 5's 0.503.)
 
 - **One year.** Every number is 2026's; nothing here has been checked on another season.
 - **Team strength is one Elo rating.** Section 6 uses a simple rating with no side advantage,
-  no margin of victory and one pool for every league, and a team whose id changed restarts at
-  1,500; a noisy rating understates how much of a lead is strength. Sections 1 to 5 don't
+  no margin of victory and one pool for every league; a team listed under a new id would
+  restart at 1,500. A noisy rating likely adjusts for less than true strength would. Sections 1 to 5 don't
   control for team strength at all.
 - **Observational data.** Every "worth" above is an association across thousands of games,
   not the effect of a play. Nothing here says what a team *should* do.

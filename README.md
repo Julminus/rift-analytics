@@ -58,8 +58,9 @@ answered with intervals from the 2026 games with 15-minute data.
   about 30% of it (8% to 44%) is left once the state at 15 is accounted for.
 - **First dragon** is worth about 1,170 gold at 15 (960 to 1,360).
 - **Team strength** (Elo before the game, checked against a plan committed first): with it
-  in the model, gold's coefficient moves by 5.8% (9.0% on the probability scale), a floor
-  given how rough Elo is; it adds to the prediction (held-out log loss 0.5095 → 0.4964).
+  in the model, gold's coefficient moves by 5.8% (9.0% on the probability scale, post hoc;
+  a rough rating likely understates it), and it adds to the prediction (held-out log loss
+  0.5095 → 0.4964).
 
 ## The schema
 
