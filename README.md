@@ -1,40 +1,61 @@
 # rift-analytics
 
 League of Legends pro-match analytics on [Oracle's Elixir](https://oracleselixir.com) data.
-So far it has a PostgreSQL star schema, an idempotent loader for the yearly match CSVs,
-five SQL analyses with an exploration notebook, a 15-minute win-probability model tracked
-in MLflow, and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with
-one `make stack` in Docker and was load-tested with Locust.
+It has a PostgreSQL star schema, an idempotent loader for the yearly match CSVs, five SQL
+analyses with an exploration notebook, a 15-minute win-probability model tracked in MLflow,
+and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with one
+`make stack` in Docker and was load-tested with Locust. [`ANALYSIS.md`](ANALYSIS.md) uses
+it on the 2026 season: what a 15-minute gold lead is worth, league by league.
 
 [![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
 ![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 ![PostgreSQL 17](https://img.shields.io/badge/postgres-17-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-> **Status:** session 5 of 6 (the data layer, SQL analytics, the model, the API, shipping
-> it). The last session, an analyst's write-up, waits for real data. The real Oracle's Elixir files could not be
-> downloaded while this was built: Google Drive answered "Quota exceeded" for every year
-> tried. The numbers below come from a synthetic file in the same layout and from a 36-game
-> extract of the real 2024 file. They describe the code, not League of Legends: the
-notebook's charts, the query outputs and the model's scores below are synthetic too.
+> **Status:** all six sessions done. Sessions 1 to 5 were built on a synthetic file in the
+> same layout (Google Drive refused every download then, "Quota exceeded"); the real 2026
+> file arrived later and session 6 ran everything on it: 9,966 games, 1 January to
+> 6 December 2026. The model's scores, the notebook, the query example and
+> [`ANALYSIS.md`](ANALYSIS.md) are real data. The loading and load-test timings are still
+> from synthetic files, and each row below says which.
 
 ## Results
 
-All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop), from
+All measured on one Windows 11 PC (Postgres 17.7 in Docker Desktop). The real-data rows
+come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthetic rows from
 [`docs/results/load-s13.json`](docs/results/load-s13.json).
 
 | What | Number |
 |---|---|
+| **Real:** the 2026 file, 9,966 games, 119,592 CSV rows, 80 MB | loaded in **8.65 s** (one run, from the host); 0 games and 0 rows dropped, every game with 10 players; 180 games are "partial" (no 15-minute data) |
+| **Real:** the win-probability model on the 2,312 games of the newest patches (16.16 to 16.23), never seen in training | logistic regression **log loss 0.503, Brier 0.168, ROC AUC 0.830**, against 0.690 / 0.249 / 0.5 for always predicting the base rate; LightGBM 0.508 / 0.170 / 0.826 ([`model-s18.json`](docs/results/model-s18.json)); retrained inside the stack's container, the same four decimals |
+| **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
 | Rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
 | Loading the same file again | **8.80 s**, and every table's row count is unchanged (the script asserts it) |
 | `COPY` instead of one `INSERT` per row | write step 17.37 s → 8.59 s on the same file, measured at `c24cddb` and `37a5794` (the "before" run is [`load-s13.json` at `c24cddb`](https://github.com/Julminus/rift-analytics/blob/c24cddb/docs/results/load-s13.json)) |
 | The same write from a container on the compose network | 4.3 s, one run (about half the host time is Docker Desktop's port forwarding; see [`docs/results/README.md`](docs/results/README.md)) |
 | A 36-game extract of the real 2024 file (432 rows; not in this repo) | all 36 games and 360 player rows loaded, none dropped; 4 player rows named "unknown player" load without a player key |
-| Load test, API in Docker (4 workers), 100 Locust users, 60 s | **96.6 req/s, p50 24 ms, p95 120 ms**, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
+| Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | The same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 133, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 136, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+
+## What the 2026 season says
+
+[`ANALYSIS.md`](ANALYSIS.md) is the write-up: five questions a caster gets asked, each
+answered with intervals from the 9,786 games with 15-minute data.
+
+![Win rate by gold difference at 15 minutes, 2026](docs/img/s18-gold-lead.png)
+
+- **A 15-minute gold lead:** every 1,000 gold multiplies the odds of winning by 1.75;
+  +1,520 gold makes a 70% favourite and +3,940 a 90% one. Teams 2,000+ behind won 12.2% of the
+  time, in games 6.5 minutes longer.
+- **"A lead means less in this league":** not supported. The LEC looks loosest, but one
+  value for all 18 big leagues isn't rejected (p = 0.27).
+- **Blue side** won 53.7%, and most of that edge is built before 15:00: at even gold, blue
+  wins 49.5%.
+- **First dragon** is worth about 1,170 gold at 15 (970 to 1,370).
 
 ## The schema
 
@@ -125,18 +146,19 @@ with no comeback, empty buckets, an empty database).
 | [`gold_lead_win_rate`](src/rift_analytics/sql/gold_lead_win_rate.sql) | win rate by 15-minute gold difference in 1,000-gold buckets | bucketing with `floor`, open-ended outer buckets, `generate_series` so empty buckets are listed |
 
 ```text
-$ uv run rift-analytics query side_win_rates     # on the 2,000-game synthetic file
+$ uv run rift-analytics query side_win_rates     # on the 2026 file (44 leagues; 4 shown)
      league  games  blue_wins  blue_win_rate  ci95_low  ci95_high
-  FXL North    667        358         0.5367    0.4988     0.5743
-  FXL South    667        338         0.5067    0.4689     0.5445
-    FXL Cup    666        349         0.5240    0.4861     0.5617
-All leagues   2000       1045         0.5225    0.5006     0.5443
+        LPL    674        350         0.5193    0.4816     0.5568
+        LCK    502        283         0.5637    0.5200     0.6065
+        LEC    383        218         0.5692    0.5192     0.6179
+        ...
+All leagues   9966       5337         0.5355    0.5257     0.5453
 ```
 
 [`notebooks/eda.ipynb`](notebooks/eda.ipynb) runs all five and charts four of them (side
 intervals, win rate by gold lead, champion presence, team lead against win rate). Its saved
-outputs come from that synthetic file and say so in their first cell, which checks what is
-loaded; `make notebook` re-runs it on whatever the database holds.
+outputs come from the 2026 file, and its first cell checks what is loaded (it says so when
+the data is synthetic); `make notebook` re-runs it on whatever the database holds.
 
 ## The win-probability model
 
@@ -147,6 +169,13 @@ training patches, scores both on the newest patches (at least 20% of the games, 
 splitting a patch), logs each run to MLflow (a local SQLite store) with its calibration
 plot and model file, and saves the chosen one to `models/win15.joblib`. The details, the choices and the limits are in
 [`MODEL_CARD.md`](MODEL_CARD.md).
+
+On the 2026 file (trained on patches 16.01 to 16.15, 7,474 games; tested on 16.16 to 16.23,
+2,312 games) logistic regression scores log loss 0.5031, Brier 0.1682 and ROC AUC 0.8295,
+against 0.6901 for always predicting the base rate; LightGBM scores 0.5079, 0.1695 and
+0.8263 ([`docs/results/model-s18.json`](docs/results/model-s18.json)). Nine of its ten
+calibration bins hold their prediction within the 95% interval
+([`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)).
 
 On the synthetic file (`fixture --games 2000 --seed 14`; 534 test games), logistic regression scores log loss 0.4745, Brier
 0.1554 and ROC AUC 0.8562, against 0.6946 for always predicting the base rate; LightGBM
@@ -161,6 +190,8 @@ Docker image doesn't carry it.
 browser there gets Ariadne's GraphQL explorer, and `GET /health` reports the database and
 the model. The schema is [`src/rift_analytics/schema.graphql`](src/rift_analytics/schema.graphql),
 written first and served as is (Ariadne binds resolvers to it).
+
+![The GraphQL explorer: the newest Worlds game in the 2026 file and a prediction](docs/img/s18-graphql.png)
 
 ```graphql
 {
@@ -231,9 +262,10 @@ champion meta (20%), a prediction (10%) and the teams with their records (10%). 
 with GraphQL errors counts as failed. Locust runs on the compose network, so Docker
 Desktop's port forwarding isn't measured. One worker saturated at about 50 requests a
 second (GraphQL execution is Python on one core); 4 workers carried 100 users at their
-think-time limit with a p95 of 120 ms. All of it ran on one Windows 11 PC, on the
-2,000-game synthetic load; real data has more teams and players, so expect the nested
-queries to cost more.
+think-time limit with a p95 of 120 ms. All of it ran on one Windows 11 PC. On the 2026 file
+(9,966 games) the same test gave 95.8 req/s, p50 33 ms and p95 140 ms against the synthetic
+load's 24 and 120 ms: more teams, players and champions cost the nested queries about 10 to
+20 ms.
 
 ## Quickstart
 
@@ -269,9 +301,15 @@ red). Since 2024 the files stop at 15 minutes; earlier years also have 20- and 2
 columns, which this schema doesn't load. About one game in ten is `partial`: it lacks the
 timeline columns and sometimes player ids.
 
-The data belongs to Oracle's Elixir (by Tim Sevenhuysen). This repository does not
-redistribute it (`data/` is git-ignored); read the site's terms before you publish anything
-built on it. The test fixture, `tests/fixtures/oe_sample.csv`, is synthetic: 24 made-up
+The data belongs to Oracle's Elixir. Its downloads page says: "All data has been aggregated
+and released by Tim Sevenhuysen of OraclesElixir.com. It is provided free of charge, and is
+intended for use by analysts, commentators, and fans", and "Game statistics are the property
+of Riot Games, and any usage of such data must follow Riot Games' terms and policies"
+(read 11 December 2026). This repository publishes only aggregates, charts and a model
+trained on them, and does not redistribute the files (`data/` is git-ignored). rift-analytics
+isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
+anyone officially involved in producing or managing League of Legends. League of Legends and
+Riot Games are trademarks or registered trademarks of Riot Games, Inc. The test fixture, `tests/fixtures/oe_sample.csv`, is synthetic: 24 made-up
 games generated by `rift-analytics fixture --games 24`.
 
 ## How it works
@@ -335,14 +373,15 @@ games generated by `rift-analytics fixture --games 24`.
 - A repeated `gameid` + `participantid` keeps its last copy before any check, so an
   invalid last copy replaces a valid earlier one (the last copy is taken as the
   correction).
-- Not run on a full real year yet (see the status note).
+- One real year so far (2026). Its load dropped nothing, so the drop rules above are tested
+  only on synthetic and hand-made edge cases.
 
 ## How this was built
 
 [Claude Code](https://claude.com/claude-code), Anthropic's coding agent running Claude Opus,
 wrote this repository from a written plan (not in the repository). Sessions S13 (the data
 layer), S14 (SQL analytics), S15 (the model), S16 (the API) and S17 (the stack and the
-load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
+load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request; S18 (the real 2026 data, the model re-trained on it and [`ANALYSIS.md`](ANALYSIS.md)) ran on 2026-12-11 the same way. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
 and was made under the owner's git identity.
 
 **What Claude wrote:** the code, the tests, the SQL, the notebook, the model and its card, the synthetic fixture
@@ -358,15 +397,20 @@ installed from the lockfile and run through ruff, mypy (strict) and pytest again
 Postgres (`scripts/verify_staged.sh`); CI runs the same on Python 3.11 to 3.13 and loads the
 fixture twice through `docker compose`.
 
-**What still needs a person:** loading a real Oracle's Elixir year (the download was
-refused, see the status note), and reading the loader's dropped-row counts on it.
+**What still needs a person:** [`ANALYSIS.md`](ANALYSIS.md) is Claude's reading of the
+numbers; nobody who watched these games has checked its commentary. Every number in it is
+checked against the results files, not against the games.
 
 ## What's next
 
-1. Load a real Oracle's Elixir year, re-run the notebook, re-train the model and the load
-   test.
-2. An analyst's write-up from the real data: how much a 15-minute gold lead is worth, with
-   the calibration charts.
+1. **Test the LEC hypothesis on another year.** 2026 hints that LEC games swing more
+   (the flattest gold-lead curve, the most comebacks from 2k down), but it was noticed in
+   the same data it would be tested on. The 2025 file (Google Drive refused it so far) is
+   the out-of-sample test: state the prediction, then run it.
+2. **Team strength.** Some of "a lead is worth X" is "good teams get leads". An Elo rating
+   before each game, added to the model, would separate the two.
+3. **Re-train by patch.** The model is trained once; scoring it patch by patch would show
+   how fast it goes stale.
 
 ## License
 

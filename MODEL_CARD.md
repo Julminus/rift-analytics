@@ -1,10 +1,9 @@
 # Model card: win probability at 15 minutes
 
-> **Status:** trained and measured on **synthetic data only**. The real Oracle's Elixir
-> files could not be downloaded when this was built (see the README's status note). Every
-> number below describes the code on a generated dataset whose winner is drawn from the
-> 15-minute gold lead. None of it says how well the model predicts real games. Re-run
-> `make train` after loading a real year, and replace this section.
+> **Status:** trained and measured on Oracle's Elixir's 2026 file (9,966 games, 1 January
+> to 6 December 2026, downloaded 11 December 2026). The first version was built on a
+> synthetic file, when the real one couldn't be downloaded; its numbers are kept below,
+> labelled, for comparison.
 
 ## What it predicts
 
@@ -47,7 +46,30 @@ the game at 15 minutes.
 
 The one chosen on the validation patches is saved (`models/win15.joblib`) and used by the API.
 
-## Results (synthetic data)
+## Results (Oracle's Elixir 2026)
+
+From [`docs/results/model-s18.json`](docs/results/model-s18.json): 9,786 games with
+15-minute data; 7,474 training games (patches 16.01 to 16.15) and 2,312 test games (16.16,
+16.17, 16.18, 16.20, 16.22 and 16.23; 23.6%). On the validation patches (16.13 to 16.15,
+fitted on the older ones), logistic regression scored a log loss of 0.4746 and LightGBM
+0.4779, so logistic regression was chosen.
+
+| | Log loss | Brier | ROC AUC | Accuracy |
+|---|---|---|---|---|
+| Base rate (always predict the training blue win rate) | 0.6901 | 0.2485 | 0.5 | 53.9% |
+| Logistic regression (chosen) | **0.5031** | **0.1682** | **0.8295** | 74.9% |
+| LightGBM | 0.5079 | 0.1695 | 0.8263 | 74.4% |
+
+![Calibration on the 2026 test patches, with 95% intervals](docs/img/s18-calibration.png)
+
+In 9 of the 10 probability bins the observed blue win rate is within the 95% interval of
+the prediction; the 30-40% bin over-predicts (35.1% against 28.4% observed, 211 games). With
+ten bins, about one miss in two runs is expected by chance
+([`docs/results/analysis-s18.json`](docs/results/analysis-s18.json), `calibration`).
+The same training run inside the stack's container (`make stack FILE=...`) gives the same
+four decimals.
+
+## Results (synthetic data, the first version)
 
 From [`docs/results/model-s15.json`](docs/results/model-s15.json), on the file
 `rift-analytics fixture --games 2000 --seed 14` writes: 1,269 training games (patches 14.01
@@ -68,7 +90,7 @@ from a logistic function of the gold lead, so the baseline is the true model's s
 
 ## Limitations
 
-- **Synthetic until re-trained.** See the status note.
+- **One year.** Trained and tested within 2026; how it holds on another year is untested.
 - **Only four features.** Oracle's Elixir files since 2024 stop at 15 minutes and carry gold,
   XP, CS, kills, assists and deaths at 10 and 15, but not towers, dragons, heralds or void
   grubs *at* 15; their columns are end-of-game totals, and using them would leak the result.
@@ -76,8 +98,10 @@ from a logistic function of the gold lead, so the baseline is the true model's s
 - **No draft, no teams.** The champions picked, team strength and league are left out on
   purpose: the question is "what is a 15-minute state worth", not "who wins". A model that
   knew the teams would be better at predicting and worse at answering that.
-- **Leagues mixed.** One model across all leagues; a lead may be worth more in some leagues
-  than others.
+- **Leagues mixed.** One model across all leagues. On 2026, a test of one gold-lead slope
+  for all 18 leagues with 250+ games against one slope per league doesn't reject the single
+  slope (p = 0.27; [`ANALYSIS.md`](ANALYSIS.md#2-that-lead-means-less-in-this-league-does-it)),
+  so pooling is defensible, not proven.
 - **Patches overlap in time.** Leagues don't all move to a new patch on the same day, so
   an older patch can still be played after a newer one has started, and a few training
   games can be later than the first test game. The split keeps whole patches apart, not
