@@ -11,7 +11,8 @@ The probability that a team wins a professional League of Legends game, given th
 the game at 15 minutes.
 
 - **Input:** the team's side and its differences against the opponent at 15 minutes: gold,
-  experience, creep score and kills (its value minus the opponent's).
+  experience, creep score and kills (its value minus the opponent's). The team-strength
+  variant also takes both teams, for their Elo ratings before the game (below).
 - **Output:** a probability between 0 and 1.
 - **Point of view:** the model is trained on one row per game from blue's side; a red-side
   question is asked as blue with the differences flipped, and the answer is 1 − p
@@ -46,6 +47,18 @@ the game at 15 minutes.
 
 The one chosen on the validation patches is saved (`models/win15.joblib`) and used by the API.
 
+**The team-strength variant.** `train` also fits the logistic regression (same settings,
+not chosen between models) with a fifth feature, `elo_diff`: blue's Elo rating minus red's
+before the game ([`src/rift_analytics/elo.py`](src/rift_analytics/elo.py): start 1,500,
+K = 20, no side advantage, one pool for every league, replayed over every game with a
+result, partial ones included, in date order; the method pre-registered for
+[`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team) section 6). It is
+trained and tested on the games where both teams had already played at least 10, on the
+main model's patch split, and the same model without `elo_diff` is scored on the same games
+for comparison. It is saved as `models/win15_elo.joblib`, with every team's rating and game
+count after the last game loaded in `win15_elo.json`; the API uses it only when a question
+names both teams, each with at least 10 games.
+
 ## Results (Oracle's Elixir 2026)
 
 From [`docs/results/model-s18.json`](docs/results/model-s18.json): 9,786 games with
@@ -59,6 +72,18 @@ fitted on the older ones), logistic regression scored a log loss of 0.4746 and L
 | Base rate (always predict the training blue win rate) | 0.6901 | 0.2485 | 0.5 | 53.9% |
 | Logistic regression (chosen) | **0.5031** | **0.1682** | **0.8295** | 74.9% |
 | LightGBM | 0.5079 | 0.1695 | 0.8263 | 74.4% |
+
+The team-strength variant, on the 2,085 test games (of the 2,312) where both teams had 10+
+prior games, trained on the 5,360 such training games (`team_strength` in the same file):
+
+| | Log loss | Brier | ROC AUC | Accuracy |
+|---|---|---|---|---|
+| Logistic regression, four features | 0.5095 | 0.1711 | 0.8244 | 73.9% |
+| Logistic regression, four features + Elo difference | **0.4964** | **0.1659** | **0.8352** | 75.5% |
+
+These log losses equal, to four decimals, those ANALYSIS.md section 6 reports from its own
+unpenalized fit.
+They are on a subset, so they don't compare with the 0.5031 above.
 
 ![Calibration on the 2026 test patches, with 95% intervals](docs/img/s18-calibration.png)
 
@@ -95,12 +120,18 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   XP, CS, kills, assists and deaths at 10 and 15, but not towers, dragons, heralds or void
   grubs *at* 15; their columns are end-of-game totals, and using them would leak the result.
   The model therefore knows nothing about objectives taken before 15 minutes.
-- **No draft, no teams.** The champions picked, team strength and league are left out on
-  purpose: the question is "what is a 15-minute state worth", not "who wins". A model that
-  knew the teams would be better at predicting and worse at answering that. Measured on 2026:
-  adding the Elo difference before the game lowers held-out log loss from 0.5095 to 0.4964
-  on the games where both teams had 10+ prior games, and moves gold's coefficient by 5.8%
-  (9.0% on the probability scale, post hoc; [`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team)).
+- **No draft, no teams in the main model.** The champions picked, team strength and league
+  are left out on purpose: the question is "what is a 15-minute state worth", not "who
+  wins". A model that knew the teams would be better at predicting and worse at answering
+  that. Measured on 2026: adding the Elo difference before the game lowers held-out log loss
+  from 0.5095 to 0.4964 on the games where both teams had 10+ prior games, and moves gold's
+  coefficient by 5.8% (9.0% on the probability scale, post hoc;
+  [`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team)). So the Elo model
+  is a separate variant, for "who wins from here", used only when the teams are named.
+- **Team strength is one rough rating.** No margin of victory, no side advantage, leagues
+  linked only through a few international events, and a team under a new id restarts at
+  1,500. The ratings are frozen when the model is trained: a team's later games count only
+  after the next `train`, and a team new since then is unknown to the API.
 - **Leagues mixed.** One model across all leagues. On 2026, a test of one gold-lead slope
   for all 18 leagues with 250+ games against one slope per league doesn't reject the single
   slope (p = 0.27; [`ANALYSIS.md`](ANALYSIS.md#2-that-lead-means-less-in-this-league-does-it)),

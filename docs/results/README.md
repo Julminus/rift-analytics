@@ -35,7 +35,11 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
 
 - `model-s18.json`: `rift-analytics train --out models --json docs/results/model-s18.json`
   on a fresh database with only that file loaded. `make stack FILE=<the file>` retrains it
-  inside the container and prints the same metrics to four decimals.
+  inside the container and prints the same metrics to four decimals. Re-written on
+  2026-12-12 by the same command on the same database, when `train` gained the
+  team-strength model: every earlier field is unchanged except `mlflow_run_ids`, and
+  `team_strength` is new (logistic regression with and without the Elo difference on the
+  2,085 rated test games).
 - `analysis-s18.json` and `docs/img/s18-*.png` (except `s18-graphql.png`):
   `scripts/analysis_s18.py --json docs/results/analysis-s18.json --img docs/img` on the same
   database, after `model-s18.json` (it reads the calibration from it). The bootstrap is

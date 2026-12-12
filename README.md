@@ -30,6 +30,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 |---|---|
 | **Real:** the 2026 file, 9,966 games, 119,592 CSV rows, 80 MB | loaded in **8.65 s** (one run, from the host); 0 games and 0 rows dropped, every game with 10 players; 167 games are "partial" (no timeline) and 13 more have empty 15-minute values |
 | **Real:** the win-probability model on the 2,312 games of the newest patches (16.16 to 16.23), never seen in training | logistic regression **log loss 0.503, Brier 0.168, ROC AUC 0.830**, against 0.690 / 0.249 / 0.5 for always predicting the base rate; LightGBM 0.508 / 0.170 / 0.826 ([`model-s18.json`](docs/results/model-s18.json)); retrained inside the stack's container, the same four decimals |
+| **Real:** the team-strength model (the same logistic regression plus each team's Elo rating before the game), on the 2,085 of those games where both teams had played 10+ games | **log loss 0.4964, Brier 0.1659, ROC AUC 0.8352**, against 0.5095 / 0.1711 / 0.8244 without Elo on the same games ([`model-s18.json`](docs/results/model-s18.json), `team_strength`); the API uses it when a prediction names both teams |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
 | Synthetic: rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
@@ -40,7 +41,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 148, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 152, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
 
 ## What the 2026 season says
 
@@ -182,6 +183,17 @@ against 0.6901 for always predicting the base rate; LightGBM scores 0.5079, 0.16
 calibration bins hold their prediction within the 95% interval
 ([`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)).
 
+`train` also fits a **team-strength model**: the same logistic regression with a fifth
+feature, blue's Elo rating minus red's before the game (start 1,500, K = 20, every game
+with a result in date order: the method of
+[`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team) section 6, which now
+imports it from [`elo.py`](src/rift_analytics/elo.py)). It is fitted and scored on the games
+where both teams had already played 10, on the same patch split: 5,360 training and 2,085
+test games. With Elo its test log loss is 0.4964 (Brier 0.1659, ROC AUC 0.8352); without
+it, on the same games, 0.5095 (0.1711, 0.8244). It is saved beside the main model
+(`models/win15_elo.joblib`) with every team's rating after the last game loaded. The main
+model stays team-blind ([`MODEL_CARD.md`](MODEL_CARD.md) says why).
+
 On the synthetic file (`fixture --games 2000 --seed 14`; 534 test games), logistic regression scores log loss 0.4745, Brier
 0.1554 and ROC AUC 0.8562, against 0.6946 for always predicting the base rate; LightGBM
 scores 0.4961, 0.1616 and 0.8453 ([`docs/results/model-s15.json`](docs/results/model-s15.json)).
@@ -209,6 +221,9 @@ written first and served as is (Ariadne binds resolvers to it).
   championMeta(patch: "14.10", first: 5) { nodes { champion { name } presence winRate } }
   predictWinProbability(input: {side: RED, goldDiff15: 2000, xpDiff15: 1000,
                                csDiff15: 10, killDiff15: 2}) { probability model }
+  withTeams: predictWinProbability(input: {side: BLUE, goldDiff15: 0, xpDiff15: 0,
+      csDiff15: 0, killDiff15: 0, blueTeam: "oe:team:ce499dea30cfce118f4fe85da0227e8",
+      redTeam: "oe:team:50f58982d91a36557ec8aec52ab014f"}) { probability model eloDiff }
 }
 ```
 
@@ -237,6 +252,13 @@ written first and served as is (Ariadne binds resolvers to it).
   keeps one; fine at this size, and the first thing to cache.
 - **`predictWinProbability`** uses the model `rift-analytics train` saved (`models/`, or
   `RIFT_MODEL_PATH`); without one, that field returns an error and the rest of the API works.
+  Given `blueTeam` and `redTeam` (team ids, as `team(id:)` takes them), it uses the
+  team-strength model and the two teams' ratings, and returns their difference as `eloDiff`;
+  without them it answers as before. On the 2026 model, T1 on blue against Gen.G (the
+  `withTeams` query above) with every 15-minute difference even gets 41.0% (Elo gap −103),
+  where the team-blind model says 52.0%. An unknown team, a team with fewer than 10 games,
+  one id without the other or the same team twice is an error. The ratings are frozen when
+  the model is trained: games loaded later count only after the next `train`.
 - **Async all the way down:** SQLAlchemy's async engine on psycopg 3. On Windows, `serve`
   gives uvicorn a selector event loop, which psycopg's async mode needs.
 - The API needs the `[api]` extra (`uv sync` installs it with the dev tools). Redis caching,
@@ -388,7 +410,7 @@ games generated by `rift-analytics fixture --games 24`.
 [Claude Code](https://claude.com/claude-code), Anthropic's coding agent running Claude Opus,
 wrote this repository from a written plan (not in the repository). Sessions S13 (the data
 layer), S14 (SQL analytics), S15 (the model), S16 (the API) and S17 (the stack and the
-load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request; S18 (the real 2026 data, the model re-trained on it and [`ANALYSIS.md`](ANALYSIS.md)) ran on 2026-12-11 the same way. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
+load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request; S18 (the real 2026 data, the model re-trained on it and [`ANALYSIS.md`](ANALYSIS.md)) ran on 2026-12-11 the same way. The team-strength model in the API ran on 2026-12-12, unattended overnight, from a one-paragraph brief. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
 and was made under the owner's git identity.
 
 **What Claude wrote:** the code, the tests, the SQL, the notebook, the model and its card, the synthetic fixture
@@ -420,11 +442,7 @@ checked against the results files, not against the games.
    with 60+ such games), but it was noticed in
    the same data it would be tested on. The 2025 file (Google Drive refused it so far) is
    the out-of-sample test: state the prediction, then run it.
-2. **Team strength in the API.** Elo before the game lowers held-out log loss
-   ([`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team)), but the
-   prediction input has no teams; `predictWinProbability` could take two team ids and look
-   their ratings up.
-3. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
+2. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break.
 

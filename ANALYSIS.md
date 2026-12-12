@@ -242,9 +242,12 @@ teams than between two weak ones.)
   15-minute features lowers the test log loss from 0.5095 to **0.4964**, a drop of 0.013,
   more than the registered "less than 0.01".
 
-The project's model and API keep their four features: Elo needs both teams' histories, which
-the prediction API doesn't take. (These log losses are on a subset with a different fit, so
-they don't compare with section 5's 0.503.)
+The project's main model keeps its four features, so it still answers "what is this state
+worth" without the teams. Since 12 December 2026 `rift-analytics train` also fits the
+four features plus the Elo difference (same split, same rated games, the production
+logistic regression; the same 0.5095 and 0.4964 to four decimals) and the API uses it when
+a prediction names both teams ([`MODEL_CARD.md`](MODEL_CARD.md)). (These log losses are on
+a subset with a different fit, so they don't compare with section 5's 0.503.)
 
 ## Limits
 
