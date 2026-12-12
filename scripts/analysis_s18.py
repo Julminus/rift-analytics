@@ -24,20 +24,12 @@ from scipy import stats
 from sqlalchemy import create_engine, text
 
 from rift_analytics.db import database_url
+from rift_analytics.elo import MIN_PRIOR_GAMES, K, elo_before, load_results
 
 Z = 1.959963984540054
 MIN_LEAGUE_GAMES = 250  # leagues with fewer games get intervals too wide to compare
 MIN_COMEBACK_GAMES = 60  # games behind by 2k+ needed before a league's comeback rate is shown
 BOOTSTRAP = 1000
-
-# Every game with a result, partial ones too, for the Elo ratings (docs/prereg-s18b-...).
-ALL_RESULTS = """
-select b.gameid, b.game_date, b.team_key as blue, r.team_key as red, b.result::int as blue_win
-from fact_game as b
-join fact_game as r on r.gameid = b.gameid and r.side = 'Red'
-where b.side = 'Blue' and b.result is not null
-order by b.game_date, b.gameid
-"""
 
 GAMES = """
 select
@@ -381,25 +373,6 @@ def comebacks(g: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def elo_before(results: pd.DataFrame, k: float) -> pd.DataFrame:
-    """Each game's ratings and prior game counts before it was played, oldest first: start at
-    1,500, winner gains k * (1 - expected), no side advantage, one pool for every league."""
-    if "game_date" in results:  # chronology is the whole point; don't trust the caller's order
-        results = results.sort_values(["game_date", "gameid"], kind="stable")
-    rating: dict[Any, float] = {}
-    played: dict[Any, int] = {}
-    rows = []
-    for gid, blue, red, won in results[["gameid", "blue", "red", "blue_win"]].itertuples(
-        index=False
-    ):
-        rb, rr = rating.get(blue, 1500.0), rating.get(red, 1500.0)
-        rows.append((gid, rb - rr, min(played.get(blue, 0), played.get(red, 0))))
-        delta = k * (won - 1 / (1 + 10 ** (-(rb - rr) / 400)))
-        rating[blue], rating[red] = rb + delta, rr - delta
-        played[blue], played[red] = played.get(blue, 0) + 1, played.get(red, 0) + 1
-    return pd.DataFrame(rows, columns=["gameid", "elo_diff", "min_prior_games"])
-
-
 def _log_loss(y: np.ndarray, p: np.ndarray) -> float:
     p = np.clip(p, 1e-12, 1 - 1e-12)
     return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
@@ -409,8 +382,8 @@ def team_strength(
     g: pd.DataFrame,
     results: pd.DataFrame,
     test_patches: list[str],
-    k: float = 20,
-    min_games: int = 10,
+    k: float = K,
+    min_games: int = MIN_PRIOR_GAMES,
     seed: int = 18,
     bootstrap: int = BOOTSTRAP,
 ) -> dict[str, Any]:
@@ -671,7 +644,6 @@ def main() -> None:
     engine = create_engine(args.database_url or database_url())
     with engine.connect() as conn:
         g = pd.read_sql_query(text(GAMES), conn)
-        results = pd.read_sql_query(text(ALL_RESULTS), conn)
         in_file = conn.execute(text(FILE_COUNTS)).mappings().one()
     for c in ("gold15", "xp15", "cs15", "kills15", "game_length_s"):
         g[c] = g[c].astype(float)
@@ -695,6 +667,7 @@ def main() -> None:
         "comebacks": comebacks(g),
         "calibration": calibration(model_json),
     }
+    results = load_results(engine)
     test_patches = model_json["test_patches"]
     from rift_analytics.model import load_games
 
