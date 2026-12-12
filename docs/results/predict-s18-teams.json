@@ -1,0 +1,24 @@
+{
+ "what": "the README's withTeams example: the 2026 model (models/oe2026, trained 2026-12-12 on the rift_real database) through the API's test client",
+ "query": "{\n  withTeams: predictWinProbability(input: {side: BLUE, goldDiff15: 0, xpDiff15: 0, csDiff15: 0, killDiff15: 0, blueTeam: \"oe:team:ce499dea30cfce118f4fe85da0227e8\", redTeam: \"oe:team:50f58982d91a36557ec8aec52ab014f\"}) { probability model eloDiff }\n  withoutTeams: predictWinProbability(input: {side: BLUE, goldDiff15: 0, xpDiff15: 0, csDiff15: 0, killDiff15: 0}) { probability model eloDiff }\n  t1: team(id: \"oe:team:ce499dea30cfce118f4fe85da0227e8\") { name }\n  geng: team(id: \"oe:team:50f58982d91a36557ec8aec52ab014f\") { name }\n}",
+ "response": {
+  "data": {
+   "withTeams": {
+    "probability": 0.4097,
+    "model": "logistic_regression_elo",
+    "eloDiff": -103.01
+   },
+   "withoutTeams": {
+    "probability": 0.5195,
+    "model": "logistic_regression",
+    "eloDiff": null
+   },
+   "t1": {
+    "name": "T1"
+   },
+   "geng": {
+    "name": "Gen.G"
+   }
+  }
+ }
+}

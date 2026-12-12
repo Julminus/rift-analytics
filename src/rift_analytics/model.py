@@ -210,6 +210,10 @@ def train(
             f"training needs games from at least 3 patches (test, validation and training); "
             f"{games['patch'].nunique()} loaded"
         )
+    # An older Elo model goes first, so a run that fails later can't leave it beside a new
+    # main model for the API to pair with it.
+    for old in ("win15_elo.joblib", "win15_elo.json"):
+        (out_dir / old).unlink(missing_ok=True)
     split = time_split(games, test_share)
     inner = time_split(split.train, test_share)
     parts = {"training": split.train, "validation training": inner.train}
@@ -270,11 +274,9 @@ def _train_team_strength(
     """Logistic regression with and without elo_diff, both fitted on the rated training games
     and scored on the rated test games, so the two scores compare. Ratings replay every game
     with a result, partial ones too, as ANALYSIS.md section 6 does. Saves the Elo model and
-    every team's rating after the last game; returns None (and removes an older Elo model, so
-    the API can't pair it with this one) when the rated games are too few to fit and score."""
+    every team's rating after the last game; returns None, with no Elo model saved (train
+    removed any older one first), when the rated games are too few to fit and score."""
     model_path, meta_path = out_dir / "win15_elo.joblib", out_dir / "win15_elo.json"
-    model_path.unlink(missing_ok=True)
-    meta_path.unlink(missing_ok=True)
     results = elo.load_results(engine)
     before = elo.elo_before(results)
     rated = before[before["min_prior_games"] >= elo.MIN_PRIOR_GAMES][["gameid", "elo_diff"]]

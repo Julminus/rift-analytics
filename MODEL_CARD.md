@@ -83,7 +83,10 @@ prior games, trained on the 5,360 such training games (`team_strength` in the sa
 
 These log losses equal, to four decimals, those ANALYSIS.md section 6 reports from its own
 unpenalized fit.
-They are on a subset, so they don't compare with the 0.5031 above.
+They are on a subset, so they don't compare with the 0.5031 above. The ratings in this test
+keep updating through the test patches (each game uses every earlier result), while the API
+uses ratings frozen when the model was trained; for games played long after training, the
+saved ratings are staler than the ones scored here, so expect less than this gain.
 
 ![Calibration on the 2026 test patches, with 95% intervals](docs/img/s18-calibration.png)
 

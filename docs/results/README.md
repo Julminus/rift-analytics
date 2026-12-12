@@ -40,6 +40,9 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   team-strength model: every earlier field is unchanged except `mlflow_run_ids`, and
   `team_strength` is new (logistic regression with and without the Elo difference on the
   2,085 rated test games).
+- `predict-s18-teams.json`: the README's `withTeams` example (T1 on blue against Gen.G,
+  every 15-minute difference even) and the same question without teams, sent once through
+  the API's test client on that database with the model `train` saved on 2026-12-12.
 - `analysis-s18.json` and `docs/img/s18-*.png` (except `s18-graphql.png`):
   `scripts/analysis_s18.py --json docs/results/analysis-s18.json --img docs/img` on the same
   database, after `model-s18.json` (it reads the calibration from it). The bootstrap is

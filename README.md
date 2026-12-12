@@ -256,7 +256,8 @@ written first and served as is (Ariadne binds resolvers to it).
   team-strength model and the two teams' ratings, and returns their difference as `eloDiff`;
   without them it answers as before. On the 2026 model, T1 on blue against Gen.G (the
   `withTeams` query above) with every 15-minute difference even gets 41.0% (Elo gap −103),
-  where the team-blind model says 52.0%. An unknown team, a team with fewer than 10 games,
+  where the team-blind model says 52.0%
+  ([`predict-s18-teams.json`](docs/results/predict-s18-teams.json)). An unknown team, a team with fewer than 10 games,
   one id without the other or the same team twice is an error. The ratings are frozen when
   the model is trained: games loaded later count only after the next `train`.
 - **Async all the way down:** SQLAlchemy's async engine on psycopg 3. On Windows, `serve`
