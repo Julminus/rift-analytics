@@ -55,9 +55,10 @@ result, partial ones included, in date order; the method pre-registered for
 [`ANALYSIS.md`](ANALYSIS.md#6-is-a-lead-really-just-the-better-team) section 6). It is
 trained and tested on the games where both teams had already played at least 10, on the
 main model's patch split, and the same model without `elo_diff` is scored on the same games
-for comparison. It is saved as `models/win15_elo.joblib`, with every team's rating and game
-count after the last game loaded in `win15_elo.json`; the API uses it only when a question
-names both teams, each with at least 10 games.
+for comparison. It is saved as `models/win15_elo.joblib`, with every team's rating, game
+count and name after the last game loaded in `win15_elo.json`; the API uses it only when a
+question names both teams, each with at least 10 games, and shows a team's rating as
+`Team.elo`.
 
 ## Results (Oracle's Elixir 2026)
 

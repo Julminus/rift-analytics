@@ -43,6 +43,11 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
 - `predict-s18-teams.json`: the README's `withTeams` example (T1 on blue against Gen.G,
   every 15-minute difference even) and the same question without teams, sent once through
   the API's test client on that database with the model `train` saved on 2026-12-12.
+  Re-sent on 2026-12-13 with the two teams' `elo` added, after `train` (the same command,
+  `--out models/oe2026`, MLflow in the default `mlruns.db`) re-saved the model with team
+  names: every field of `model-s18.json` except `mlflow_run_ids` came out the same, both
+  `.joblib` files and `win15.json` byte for byte, and every rating and game count as
+  before; the two predictions are unchanged.
 - `analysis-s18.json` and `docs/img/s18-*.png` (except `s18-graphql.png`):
   `scripts/analysis_s18.py --json docs/results/analysis-s18.json --img docs/img` on the same
   database, after `model-s18.json` (it reads the calibration from it). The bootstrap is

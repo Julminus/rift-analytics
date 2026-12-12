@@ -225,6 +225,8 @@ written first and served as is (Ariadne binds resolvers to it).
   withTeams: predictWinProbability(input: {side: BLUE, goldDiff15: 0, xpDiff15: 0,
       csDiff15: 0, killDiff15: 0, blueTeam: "oe:team:ce499dea30cfce118f4fe85da0227e8",
       redTeam: "oe:team:50f58982d91a36557ec8aec52ab014f"}) { probability model eloDiff }
+  t1: team(id: "oe:team:ce499dea30cfce118f4fe85da0227e8") {
+    name elo { rating games rated asOf } }
 }
 ```
 
@@ -261,6 +263,14 @@ written first and served as is (Ariadne binds resolvers to it).
   ([`predict-s18-teams.json`](docs/results/predict-s18-teams.json)). An unknown team, a team with fewer than 10 games,
   one id without the other or the same team twice is an error. The ratings are frozen when
   the model is trained: games loaded later count only after the next `train`.
+- **`Team.elo`** shows a team's frozen rating: `rating`, `games` (with a result),
+  `rated` (at least the 10 games a prediction needs) and `asOf` (the last game the ratings
+  include); null without a team-strength model or for a team with no game in it. It is read
+  from the loaded model, not the database, so it costs nothing from the row budget. On the
+  2026 model T1 is 1,637.28 after 178 games and Gen.G 1,740.29 after 148, as of
+  6 December ([`predict-s18-teams.json`](docs/results/predict-s18-teams.json)). The saved
+  `win15_elo.json` also holds each team's name (the one on its latest game), so it reads
+  on its own.
 - **Async all the way down:** SQLAlchemy's async engine on psycopg 3. On Windows, `serve`
   gives uvicorn a selector event loop, which psycopg's async mode needs.
 - The API needs the `[api]` extra (`uv sync` installs it with the dev tools). Redis caching,
