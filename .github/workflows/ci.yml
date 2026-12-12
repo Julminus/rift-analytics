@@ -83,9 +83,9 @@ jobs:
           curl -sf -X POST http://127.0.0.1:8000/graphql -H 'Content-Type: application/json' -d '{"query":"{ games(first: 3) { nodes { id blue { players { champion { name } } } } } predictWinProbability(input: {side: RED, goldDiff15: 2000, xpDiff15: 0, csDiff15: 0, killDiff15: 1}) { probability } }"}' | tee gql.json
           grep -q '"probability"' gql.json
           if grep -q '"errors"' gql.json; then exit 1; fi
-      - name: the MLflow server has both training runs
+      - name: the MLflow server has the three training runs (both models and the team-strength one)
         run: |
-          curl -sf -X POST http://127.0.0.1:5000/ajax-api/2.0/mlflow/runs/search -H 'Content-Type: application/json' -d '{"experiment_ids":["1"]}' | python3 -c "import json,sys; runs=json.load(sys.stdin)['runs']; assert len(runs) == 2, runs; print([r['info']['run_name'] for r in runs])"
+          curl -sf -X POST http://127.0.0.1:5000/ajax-api/2.0/mlflow/runs/search -H 'Content-Type: application/json' -d '{"experiment_ids":["1"]}' | python3 -c "import json,sys; runs=json.load(sys.stdin)['runs']; names = sorted(r['info']['run_name'] for r in runs); assert names == ['lightgbm', 'logistic_regression', 'logistic_regression_elo'], names; print(names)"
       - name: a short load test (10 users, 15 s) with no failures
         run: |
           mkdir -p loadtest/out
