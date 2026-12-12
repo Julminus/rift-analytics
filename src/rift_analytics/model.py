@@ -17,8 +17,8 @@ observed win rate in 10 bins of predicted probability).
 A third model adds team strength: the same logistic regression plus `elo_diff`, blue's Elo
 rating minus red's before the game (`rift_analytics.elo`), fitted and scored on the games
 where both teams had already played `elo.MIN_PRIOR_GAMES`. It is saved beside the main model
-with every team's latest rating, for questions that name both teams. The main model stays
-team-blind on purpose (MODEL_CARD.md says why).
+with every team's latest rating and name, for questions that name both teams. The main model
+stays team-blind on purpose (MODEL_CARD.md says why).
 """
 
 from __future__ import annotations
@@ -198,7 +198,7 @@ def train(
     3. refit both on all training patches, score both on the test set, log each to MLflow,
        and save the chosen one to out_dir/win15.joblib (its metadata in win15.json);
     4. on the same split, fit logistic regression with and without the Elo difference on
-       the rated games and save the Elo one, with every team's rating, to
+       the rated games and save the Elo one, with every team's rating and name, to
        out_dir/win15_elo.joblib and win15_elo.json (`_train_team_strength`).
     """
     loaded = load_games(engine)
@@ -277,10 +277,14 @@ def _train_team_strength(
     """Logistic regression with and without elo_diff, both fitted on the rated training games
     and scored on the rated test games, so the two scores compare. Ratings replay every game
     with a result, partial ones too, as ANALYSIS.md section 6 does. Saves the Elo model and
-    every team's rating after the last game; returns None, with no Elo model saved (train
+    every team's rating after the last game (and name); returns None, with no Elo model saved (train
     removed any older one first), when the rated games are too few to fit and score."""
     model_path, meta_path = out_dir / "win15_elo.joblib", out_dir / "win15_elo.json"
     results = elo.load_results(engine)
+    with engine.connect() as conn:
+        names: dict[str, str] = dict(
+            conn.execute(text("select team_id, team_name from dim_team")).all()
+        )
     before = elo.elo_before(results)
     rated = before[before["min_prior_games"] >= elo.MIN_PRIOR_GAMES][["gameid", "elo_diff"]]
     train, test = (part.merge(rated, on="gameid") for part in (split.train, split.test))
@@ -311,7 +315,8 @@ def _train_team_strength(
         "k": elo.K,
         "min_prior_games": elo.MIN_PRIOR_GAMES,
         "ratings_after": str(results["game_date"].max()),
-        "teams": elo.ratings_after(results),
+        # Each team's name too (dim_team's, from its latest game), so a reader needs no CSV.
+        "teams": {t: r | {"name": names[t]} for t, r in elo.ratings_after(results).items()},
     }
     joblib.dump(fitted, model_path)
     meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")

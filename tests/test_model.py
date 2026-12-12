@@ -155,7 +155,11 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
     assert elo_meta["features"] == list(model.ELO_FEATURES)
     assert elo_meta["test_metrics"]["log_loss"] == ts["four_features_plus_elo"]["log_loss"]
     assert (elo_meta["k"], elo_meta["min_prior_games"]) == (elo.K, elo.MIN_PRIOR_GAMES)
-    assert elo_meta["teams"] == elo.ratings_after(elo.load_results(trained[0]))
+    teams = {t: {k: v for k, v in r.items() if k != "name"} for t, r in elo_meta["teams"].items()}
+    assert teams == elo.ratings_after(elo.load_results(trained[0]))
+    with trained[0].connect() as conn:
+        names = dict(conn.execute(text("select team_id, team_name from dim_team")).all())
+    assert {t: r["name"] for t, r in elo_meta["teams"].items()} == {t: names[t] for t in teams}
     assert (tmp / "models" / "win15_elo.joblib").exists()
 
     import mlflow
