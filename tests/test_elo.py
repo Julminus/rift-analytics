@@ -24,6 +24,11 @@ def test_ratings_after_continue_from_the_last_game() -> None:
     )  # rounded to 0.01
     # c lost to a, then beat b; a won both; so a > c > b.
     assert after["a"]["rating"] > after["c"]["rating"] > after["b"]["rating"]
+    # Worked by hand (K=20): a 1510 after g2; b loses g3 at expected 0.5144; a wins g1 at 0.5291.
+    # A flipped expected-score sign gives c 1499.71 instead, so this pins the formula.
+    assert after["a"]["rating"] == pytest.approx(1519.42, abs=0.01)
+    assert after["b"]["rating"] == pytest.approx(1480.30, abs=0.01)
+    assert after["c"]["rating"] == pytest.approx(1500.29, abs=0.01)
     # The last game (g1, by date) starts from the ratings the first two left.
     before = elo.elo_before(results).set_index("gameid")
     assert before.loc["g2", "elo_diff"] == 0

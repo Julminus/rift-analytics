@@ -433,6 +433,10 @@ def test_predict_with_teams_uses_their_ratings(client: TestClient, setup: dict[s
     as_strong = gql(client, PREDICT_TEAMS, side="BLUE", blue=strong, red=weak)
     as_weak = gql(client, PREDICT_TEAMS, side="BLUE", blue=weak, red=strong)
     assert as_strong["predictWinProbability"]["probability"] > as_weak["predictWinProbability"]["probability"]  # fmt: skip
+    # The same from Red's side, so a sign slip on the Red path can't hide behind `want` above.
+    red_strong = gql(client, PREDICT_TEAMS, side="RED", blue=weak, red=strong)
+    red_weak = gql(client, PREDICT_TEAMS, side="RED", blue=strong, red=weak)
+    assert red_strong["predictWinProbability"]["probability"] > red_weak["predictWinProbability"]["probability"]  # fmt: skip
     # Without teams: the main model, as before.
     plain = gql(client, PREDICT_TEAMS, side="BLUE")["predictWinProbability"]
     assert plain["eloDiff"] is None
