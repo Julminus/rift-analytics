@@ -43,6 +43,7 @@ from rift_analytics import elo
 FEATURES = ("gold_diff_15", "xp_diff_15", "cs_diff_15", "kill_diff_15")
 ELO_FEATURES = (*FEATURES, "elo_diff")
 EXPERIMENT = "win-probability-15"
+ELO_RUN = "logistic_regression_elo"  # the team-strength model's name in its metadata and MLflow
 
 GAMES_SQL = """
 select
@@ -265,6 +266,8 @@ def train(
     if tracking_uri is not None:
         result.mlflow_run_ids = _log_to_mlflow(result, fitted, out_dir, tracking_uri, seed)
     result.team_strength = _train_team_strength(engine, split, out_dir, seed)
+    if tracking_uri is not None and result.team_strength is not None:
+        result.mlflow_run_ids[ELO_RUN] = _log_elo_to_mlflow(result.team_strength, out_dir, seed)
     return result
 
 
@@ -297,7 +300,7 @@ def _train_team_strength(
         p = fitted.predict_proba(test[list(features)])[:, 1]
         report[name] = evaluate(test["blue_win"].to_numpy(), p)
     meta = {
-        "model": "logistic_regression_elo",
+        "model": ELO_RUN,
         "features": list(ELO_FEATURES),
         "point_of_view": "blue",
         "trained_on_patches": split.train_patches,
@@ -399,6 +402,34 @@ def _log_to_mlflow(
             mlflow.set_tag("chosen", str(name == result.chosen).lower())
             ids[name] = run.info.run_id
     return ids
+
+
+def _log_elo_to_mlflow(report: dict[str, Any], out_dir: Path, seed: int) -> str:
+    """The team-strength model as one more run in the experiment `_log_to_mlflow` set; its
+    scores are on the rated test games only, with the same games' score without Elo beside."""
+    import mlflow
+
+    with mlflow.start_run(run_name=ELO_RUN) as run:
+        mlflow.log_params(
+            {
+                "model": ELO_RUN,
+                "features": ",".join(ELO_FEATURES),
+                "train_games": report["train_games"],
+                "test_games": report["test_games"],
+                "elo_k": report["k"],
+                "elo_min_prior_games": report["min_prior_games"],
+                "seed": seed,
+            }
+        )
+        m, without = report["four_features_plus_elo"], report["four_features"]
+        scores = {k: m[k] for k in ("log_loss", "brier", "roc_auc", "accuracy")}
+        mlflow.log_metrics({k: v for k, v in scores.items() if v is not None})
+        mlflow.log_metric("without_elo_log_loss", without["log_loss"])
+        mlflow.log_artifact(str(out_dir / "win15_elo.joblib"), artifact_path="model")
+        mlflow.log_artifact(str(out_dir / "win15_elo.json"))
+        mlflow.set_tag("chosen", "false")  # served only when the request names both teams
+        mlflow.set_tag("team_strength", "true")
+        return str(run.info.run_id)
 
 
 def _hyperparameters(model: Any) -> dict[str, Any]:

@@ -191,7 +191,8 @@ imports it from [`elo.py`](src/rift_analytics/elo.py)). It is fitted and scored 
 where both teams had already played 10, on the same patch split: 5,360 training and 2,085
 test games. With Elo its test log loss is 0.4964 (Brier 0.1659, ROC AUC 0.8352); without
 it, on the same games, 0.5095 (0.1711, 0.8244). It is saved beside the main model
-(`models/win15_elo.joblib`) with every team's rating after the last game loaded. The main
+(`models/win15_elo.joblib`) with every team's rating after the last game loaded, and
+logged to MLflow as a run of its own (`logistic_regression_elo`, tagged `team_strength`). The main
 model stays team-blind ([`MODEL_CARD.md`](MODEL_CARD.md) says why).
 
 On the synthetic file (`fixture --games 2000 --seed 14`; 534 test games), logistic regression scores log loss 0.4745, Brier

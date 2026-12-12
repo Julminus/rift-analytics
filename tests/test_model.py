@@ -162,8 +162,17 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
 
     mlflow.set_tracking_uri("sqlite:///" + (tmp / "mlruns.db").as_posix())
     runs = mlflow.search_runs(experiment_names=["win-probability-15"])
-    assert set(runs["tags.mlflow.runName"]) == set(result.models)
     assert set(runs["run_id"]) == set(result.mlflow_run_ids.values())
+    # The team-strength model is a run of its own, scored on the rated test games.
+    elo_run = runs[runs["tags.mlflow.runName"] == model.ELO_RUN].iloc[0]
+    assert elo_run["tags.team_strength"] == "true"
+    assert float(elo_run["metrics.log_loss"]) == ts["four_features_plus_elo"]["log_loss"]
+    assert float(elo_run["metrics.without_elo_log_loss"]) == ts["four_features"]["log_loss"]
+    assert int(elo_run["params.test_games"]) == ts["test_games"]
+    elo_files = {a.path for a in mlflow.MlflowClient().list_artifacts(elo_run["run_id"], "model")}
+    assert elo_files == {"model/win15_elo.joblib"}
+    runs = runs[runs["tags.mlflow.runName"] != model.ELO_RUN]
+    assert set(runs["tags.mlflow.runName"]) == set(result.models)
     chosen = runs[runs["tags.chosen"] == "true"]
     assert chosen["tags.mlflow.runName"].tolist() == [result.chosen]
     for _, run in runs.iterrows():
@@ -180,7 +189,7 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
     again = model.train(
         trained[0], tmp / "models2", tracking_uri="sqlite:///" + (tmp / "mlruns.db").as_posix()
     )
-    assert len(mlflow.search_runs(experiment_names=["win-probability-15"])) == 4
+    assert len(mlflow.search_runs(experiment_names=["win-probability-15"])) == 6  # 3 per train
     assert again.chosen == result.chosen  # fmt: skip
     assert artifacts == {f"model/{result.chosen}.joblib"}
 
