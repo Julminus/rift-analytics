@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -460,3 +461,36 @@ def test_predict_with_teams_errors(client: TestClient, setup: dict[str, Any], tm
     with TestClient(create_app(setup["url"], tmp_path / "win15.joblib")) as c:
         assert "no team-strength variant" in gql_error(c, PREDICT_TEAMS, side="RED", blue=a, red=b)
         assert gql(c, PREDICT_TEAMS, side="RED")["predictWinProbability"]["eloDiff"] is None
+
+
+TEAM_ELO = "query($id: ID!) { team(id: $id) { name elo { rating games rated asOf } } }"
+
+
+def test_team_elo_is_the_saved_rating(client: TestClient, setup: dict[str, Any], tmp_path: Path) -> None:  # fmt: skip
+    _, meta = elo_model(setup)
+    rated = [t for t, r in meta["teams"].items() if r["games"] >= meta["min_prior_games"]]
+    a, b, d = rated[:3]
+    saved = meta["teams"][a]
+    got = gql(client, TEAM_ELO, id=a)["team"]
+    assert got["name"] == saved["name"]  # train saves each team's name, dim_team's
+    as_of = datetime.fromisoformat(meta["ratings_after"]).isoformat()
+    assert got["elo"] == {"rating": saved["rating"], "games": saved["games"], "rated": True, "asOf": as_of}  # fmt: skip
+    # Read from memory: a page of teams with their ratings costs no more statements.
+    with_elo = "{ teams(first: 30) { nodes { elo { rating } } } }"
+    assert statements_for(client, with_elo) == statements_for(client, "{ teams(first: 30) { nodes { id } } }")  # fmt: skip
+    # An older file without names still loads; a team under the minimum isn't rated; a team
+    # missing from the ratings, or no Elo model at all, has none.
+    for f in ("win15.joblib", "win15.json", "win15_elo.joblib"):
+        (tmp_path / f).write_bytes(setup["model"].with_name(f).read_bytes())
+    for r in meta["teams"].values():
+        del r["name"]
+    meta["teams"][a]["games"] = 3
+    del meta["teams"][b]
+    (tmp_path / "win15_elo.json").write_text(json.dumps(meta), encoding="utf-8")
+    with TestClient(create_app(setup["url"], tmp_path / "win15.joblib")) as c:
+        assert gql(c, TEAM_ELO, id=a)["team"]["elo"]["rated"] is False
+        assert gql(c, TEAM_ELO, id=b)["team"]["elo"] is None
+        assert gql(c, TEAM_ELO, id=d)["team"]["elo"]["rated"] is True
+        (tmp_path / "win15_elo.json").unlink()
+    with TestClient(create_app(setup["url"], tmp_path / "win15.joblib")) as c:
+        assert gql(c, TEAM_ELO, id=d)["team"]["elo"] is None

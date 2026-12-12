@@ -18,7 +18,8 @@
 - `predictWinProbability` uses the model `rift-analytics train` saved (RIFT_MODEL_PATH,
   default models/win15.joblib); without it, that field returns an error and the rest works.
   Given both teams, it uses the team-strength model saved beside it (win15_elo.joblib) and
-  the teams' Elo ratings as of training (win15_elo.json).
+  the teams' Elo ratings as of training (win15_elo.json); `Team.elo` shows a team's,
+  from memory, so it costs nothing from the row budget.
 - `GET /health` reports whether the database answers and whether the model is loaded.
 """
 
@@ -32,6 +33,7 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -521,6 +523,21 @@ async def resolve_predict(_: Any, info: Any, input: dict[str, Any]) -> dict[str,
 async def resolve_record(team: dict[str, Any], info: Any) -> dict[str, Any]:
     r = await _ctx(info)[1].record.load(team["key"])
     return {**r, "winRate": round(r["wins"] / r["games"], 4) if r["games"] else None}
+
+
+@team_type.field("elo")
+def resolve_team_elo(team: dict[str, Any], info: Any) -> dict[str, Any] | None:
+    """From the loaded team-strength model's ratings, in memory: no query, nothing charged."""
+    loaded = info.context["model"]
+    meta = loaded.elo_meta if loaded is not None else None
+    if meta is None or (rating := meta["teams"].get(team["id"])) is None:
+        return None
+    return {
+        "rating": rating["rating"],
+        "games": rating["games"],
+        "rated": rating["games"] >= meta["min_prior_games"],
+        "asOf": datetime.fromisoformat(meta["ratings_after"]),
+    }
 
 
 @team_type.field("games")

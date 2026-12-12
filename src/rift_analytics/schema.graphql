@@ -46,6 +46,22 @@ type Team {
   lastSeen: DateTime!
   record: Record!
   games(first: Int! = 20, after: String): TeamGameConnection!
+  """
+  The team's Elo rating as of training, the one `predictWinProbability` uses; null when
+  no team-strength model is loaded or the team has no game in it.
+  """
+  elo: Elo
+}
+
+"A team's Elo rating, frozen when `rift-analytics train` last ran."
+type Elo {
+  rating: Float!
+  "Games with a result behind the rating."
+  games: Int!
+  "Whether it has the 10 games `predictWinProbability` needs to use it."
+  rated: Boolean!
+  "The date of the last game the ratings include."
+  asOf: DateTime!
 }
 
 type Record {
