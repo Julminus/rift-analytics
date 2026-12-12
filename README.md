@@ -41,7 +41,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 152, against a real Postgres 17 (no SQLite stand-in), 98% branch coverage |
+| Tests | 153, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -265,7 +265,8 @@ written first and served as is (Ariadne binds resolvers to it).
   the model is trained: games loaded later count only after the next `train`.
 - **`Team.elo`** shows a team's frozen rating: `rating`, `games` (with a result),
   `rated` (at least the 10 games a prediction needs) and `asOf` (the last game the ratings
-  include); null without a team-strength model or for a team with no game in it. It is read
+  include); null without a team-strength model or for a team with no game in it (one first
+  loaded after training, say). It is read
   from the loaded model, not the database, so it costs nothing from the row budget. On the
   2026 model T1 is 1,637.28 after 178 games and Gen.G 1,740.29 after 148, as of
   6 December ([`predict-s18-teams.json`](docs/results/predict-s18-teams.json)). The saved

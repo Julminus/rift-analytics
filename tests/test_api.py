@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 
-from rift_analytics import analytics, cli, etl, model
+from rift_analytics import analytics, api, cli, etl, model
 from rift_analytics.api import create_app
 from rift_analytics.fixture import write_csv
 
@@ -466,7 +466,7 @@ def test_predict_with_teams_errors(client: TestClient, setup: dict[str, Any], tm
 TEAM_ELO = "query($id: ID!) { team(id: $id) { name elo { rating games rated asOf } } }"
 
 
-def test_team_elo_is_the_saved_rating(client: TestClient, setup: dict[str, Any], tmp_path: Path) -> None:  # fmt: skip
+def test_team_elo_is_the_saved_rating(client: TestClient, setup: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     _, meta = elo_model(setup)
     rated = [t for t, r in meta["teams"].items() if r["games"] >= meta["min_prior_games"]]
     a, b, d = rated[:3]
@@ -478,13 +478,18 @@ def test_team_elo_is_the_saved_rating(client: TestClient, setup: dict[str, Any],
     # Read from memory: a page of teams with their ratings costs no more statements.
     with_elo = "{ teams(first: 30) { nodes { elo { rating } } } }"
     assert statements_for(client, with_elo) == statements_for(client, "{ teams(first: 30) { nodes { id } } }")  # fmt: skip
-    # An older file without names still loads; a team under the minimum isn't rated; a team
-    # missing from the ratings, or no Elo model at all, has none.
+    # Nor any rows: a budget of exactly the page (11 rows) still fits it.
+    monkeypatch.setattr(api, "MAX_ROWS", 11)
+    assert len(gql(client, "{ teams(first: 10) { nodes { elo { rating } } } }")["teams"]["nodes"]) == 10  # fmt: skip
+    monkeypatch.undo()
+    # An older file without names still loads; a team under the minimum isn't rated, one at
+    # it is; a team missing from the ratings, or no Elo model at all, has none.
     for f in ("win15.joblib", "win15.json", "win15_elo.joblib"):
         (tmp_path / f).write_bytes(setup["model"].with_name(f).read_bytes())
     for r in meta["teams"].values():
         del r["name"]
-    meta["teams"][a]["games"] = 3
+    meta["teams"][a]["games"] = meta["min_prior_games"] - 1
+    meta["teams"][d]["games"] = meta["min_prior_games"]
     del meta["teams"][b]
     (tmp_path / "win15_elo.json").write_text(json.dumps(meta), encoding="utf-8")
     with TestClient(create_app(setup["url"], tmp_path / "win15.joblib")) as c:

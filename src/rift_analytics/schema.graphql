@@ -48,7 +48,8 @@ type Team {
   games(first: Int! = 20, after: String): TeamGameConnection!
   """
   The team's Elo rating as of training, the one `predictWinProbability` uses; null when
-  no team-strength model is loaded or the team has no game in it.
+  no team-strength model is loaded or the team has no game in it (a team first loaded
+  after training, for one).
   """
   elo: Elo
 }
@@ -58,7 +59,7 @@ type Elo {
   rating: Float!
   "Games with a result behind the rating."
   games: Int!
-  "Whether it has the 10 games `predictWinProbability` needs to use it."
+  "Whether it has the games `predictWinProbability` needs to use it (the model's minimum, 10)."
   rated: Boolean!
   "The date of the last game the ratings include."
   asOf: DateTime!
