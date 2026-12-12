@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from sqlalchemy import Engine, text
 
-from rift_analytics import cli, etl, model
+from rift_analytics import cli, elo, etl, model
 from rift_analytics.fixture import write_csv
 
 
@@ -144,6 +144,19 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
     assert meta["model"] == result.chosen
     assert meta["features"] == list(model.FEATURES)
     assert (tmp / "models" / "calibration.png").stat().st_size > 10_000
+    # Team strength: with and without elo_diff on the same rated games, and the Elo model saved.
+    ts = result.team_strength
+    assert ts is not None
+    assert 0 < ts["test_games"] <= result.test_games
+    assert 0 < ts["train_games"] <= result.train_games
+    for name in ("four_features", "four_features_plus_elo"):
+        assert sum(b["games"] for b in ts[name]["calibration"]) == ts["test_games"]
+    elo_meta = json.loads((tmp / "models" / "win15_elo.json").read_text(encoding="utf-8"))
+    assert elo_meta["features"] == list(model.ELO_FEATURES)
+    assert elo_meta["test_metrics"]["log_loss"] == ts["four_features_plus_elo"]["log_loss"]
+    assert (elo_meta["k"], elo_meta["min_prior_games"]) == (elo.K, elo.MIN_PRIOR_GAMES)
+    assert elo_meta["teams"] == elo.ratings_after(elo.load_results(trained[0]))
+    assert (tmp / "models" / "win15_elo.joblib").exists()
 
     import mlflow
 
@@ -170,6 +183,21 @@ def test_train_end_to_end(trained: tuple[Engine, Path, model.TrainResult]) -> No
     assert len(mlflow.search_runs(experiment_names=["win-probability-15"])) == 4
     assert again.chosen == result.chosen  # fmt: skip
     assert artifacts == {f"model/{result.chosen}.joblib"}
+
+
+@pytest.mark.postgres
+def test_train_without_enough_rated_games_drops_the_elo_model(
+    trained: tuple[Engine, Path, model.TrainResult], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine, tmp, _ = trained
+    assert (tmp / "models" / "win15_elo.joblib").exists()
+    monkeypatch.setattr(elo, "MIN_PRIOR_GAMES", 10_000)  # no team has that many games
+    again = model.train(engine, tmp / "models")
+    assert again.team_strength is None
+    # The old Elo model is removed, so the API can't pair it with the new main model.
+    assert not (tmp / "models" / "win15_elo.joblib").exists()
+    assert not (tmp / "models" / "win15_elo.json").exists()
+    assert (tmp / "models" / "win15.joblib").exists()
 
 
 @pytest.mark.postgres

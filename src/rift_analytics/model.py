@@ -13,6 +13,12 @@ model is chosen on a validation split of the training patches, never on the test
 Two models: a standardized logistic regression (the baseline) and LightGBM. Both report
 log loss, Brier score and ROC AUC on the test set, and a calibration table (predicted vs
 observed win rate in 10 bins of predicted probability).
+
+A third model adds team strength: the same logistic regression plus `elo_diff`, blue's Elo
+rating minus red's before the game (`rift_analytics.elo`), fitted and scored on the games
+where both teams had already played `elo.MIN_PRIOR_GAMES`. It is saved beside the main model
+with every team's latest rating, for questions that name both teams. The main model stays
+team-blind on purpose (MODEL_CARD.md says why).
 """
 
 from __future__ import annotations
@@ -32,7 +38,10 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sqlalchemy import Engine, text
 
+from rift_analytics import elo
+
 FEATURES = ("gold_diff_15", "xp_diff_15", "cs_diff_15", "kill_diff_15")
+ELO_FEATURES = (*FEATURES, "elo_diff")
 EXPERIMENT = "win-probability-15"
 
 GAMES_SQL = """
@@ -169,6 +178,8 @@ class TrainResult:
     models: dict[str, dict[str, Any]] = field(default_factory=dict)  # test scores
     chosen: str = ""
     mlflow_run_ids: dict[str, str] = field(default_factory=dict)
+    # Logistic regression with and without elo_diff on the same rated games; None if too few.
+    team_strength: dict[str, Any] | None = None
 
 
 def train(
@@ -184,7 +195,10 @@ def train(
     2. split the training patches the same way again; fit both models on the older part
        and choose the one with the lower log loss on the newer part (validation);
     3. refit both on all training patches, score both on the test set, log each to MLflow,
-       and save the chosen one to out_dir/win15.joblib (its metadata in win15.json).
+       and save the chosen one to out_dir/win15.joblib (its metadata in win15.json);
+    4. on the same split, fit logistic regression with and without the Elo difference on
+       the rated games and save the Elo one, with every team's rating, to
+       out_dir/win15_elo.joblib and win15_elo.json (`_train_team_strength`).
     """
     loaded = load_games(engine)
     games = loaded.dropna(subset=["patch"]).reset_index(drop=True)
@@ -246,7 +260,57 @@ def train(
     _plot_calibration(result, out_dir / "calibration.png")
     if tracking_uri is not None:
         result.mlflow_run_ids = _log_to_mlflow(result, fitted, out_dir, tracking_uri, seed)
+    result.team_strength = _train_team_strength(engine, split, out_dir, seed)
     return result
+
+
+def _train_team_strength(
+    engine: Engine, split: Split, out_dir: Path, seed: int
+) -> dict[str, Any] | None:
+    """Logistic regression with and without elo_diff, both fitted on the rated training games
+    and scored on the rated test games, so the two scores compare. Ratings replay every game
+    with a result, partial ones too, as ANALYSIS.md section 6 does. Saves the Elo model and
+    every team's rating after the last game; returns None (and removes an older Elo model, so
+    the API can't pair it with this one) when the rated games are too few to fit and score."""
+    model_path, meta_path = out_dir / "win15_elo.joblib", out_dir / "win15_elo.json"
+    model_path.unlink(missing_ok=True)
+    meta_path.unlink(missing_ok=True)
+    results = elo.load_results(engine)
+    before = elo.elo_before(results)
+    rated = before[before["min_prior_games"] >= elo.MIN_PRIOR_GAMES][["gameid", "elo_diff"]]
+    train, test = (part.merge(rated, on="gameid") for part in (split.train, split.test))
+    if min(train["blue_win"].nunique(), test["blue_win"].nunique()) < 2:
+        return None
+    report: dict[str, Any] = {
+        "k": elo.K,
+        "min_prior_games": elo.MIN_PRIOR_GAMES,
+        "train_games": len(train),
+        "test_games": len(test),
+    }
+    fitted = None
+    for name, features in (("four_features", FEATURES), ("four_features_plus_elo", ELO_FEATURES)):
+        fitted = make_models(seed)["logistic_regression"].fit(
+            train[list(features)], train["blue_win"]
+        )
+        p = fitted.predict_proba(test[list(features)])[:, 1]
+        report[name] = evaluate(test["blue_win"].to_numpy(), p)
+    meta = {
+        "model": "logistic_regression_elo",
+        "features": list(ELO_FEATURES),
+        "point_of_view": "blue",
+        "trained_on_patches": split.train_patches,
+        "test_patches": split.test_patches,
+        "test_metrics": {
+            k: v for k, v in report["four_features_plus_elo"].items() if k != "calibration"
+        },
+        "k": elo.K,
+        "min_prior_games": elo.MIN_PRIOR_GAMES,
+        "ratings_after": str(results["game_date"].max()),
+        "teams": elo.ratings_after(results),
+    }
+    joblib.dump(fitted, model_path)
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return report
 
 
 def _plot_calibration(result: TrainResult, path: Path) -> None:
@@ -343,17 +407,20 @@ def _hyperparameters(model: Any) -> dict[str, Any]:
     return {k: v for k, v in est.get_params().items() if k in keep}
 
 
-def win_probability(model: Any, side: str, diffs: dict[str, float]) -> float:
+def win_probability(
+    model: Any, side: str, diffs: dict[str, float], features: tuple[str, ...] = FEATURES
+) -> float:
     """P(this side wins) from its own differences at 15 minutes (its gold minus the
-    opponent's, and so on). The model is trained from blue's side, so a red-side question
-    is asked as blue with the differences flipped, and the answer is 1 - p."""
+    opponent's, and so on; for the Elo model also its rating minus the opponent's). The model
+    is trained from blue's side, so a red-side question is asked as blue with the
+    differences flipped, and the answer is 1 - p."""
     if side not in ("Blue", "Red"):
         raise ValueError(f"side must be 'Blue' or 'Red', not {side!r}")
-    missing = [f for f in FEATURES if f not in diffs]
+    missing = [f for f in features if f not in diffs]
     if missing:
         raise ValueError(f"missing feature(s): {', '.join(missing)}")
     sign = 1.0 if side == "Blue" else -1.0
-    row = pd.DataFrame([{f: sign * float(diffs[f]) for f in FEATURES}])
+    row = pd.DataFrame([{f: sign * float(diffs[f]) for f in features}])
     p_blue = float(model.predict_proba(row)[0, 1])
     return p_blue if side == "Blue" else 1.0 - p_blue
 
