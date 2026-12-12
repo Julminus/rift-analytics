@@ -17,6 +17,8 @@
   can shift rows; keyset cursors would avoid that, at the cost of one cursor format per sort.
 - `predictWinProbability` uses the model `rift-analytics train` saved (RIFT_MODEL_PATH,
   default models/win15.joblib); without it, that field returns an error and the rest works.
+  Given both teams, it uses the team-strength model saved beside it (win15_elo.joblib) and
+  the teams' Elo ratings as of training (win15_elo.json).
 - `GET /health` reports whether the database answers and whether the model is loaded.
 """
 
@@ -472,12 +474,46 @@ async def resolve_predict(_: Any, info: Any, input: dict[str, Any]) -> dict[str,
         "cs_diff_15": input["csDiff15"],
         "kill_diff_15": input["killDiff15"],
     }
-    p = model.win_probability(loaded.estimator, input["side"], diffs)
+    blue, red = input.get("blueTeam"), input.get("redTeam")
+    if blue is None and red is None:
+        p = model.win_probability(loaded.estimator, input["side"], diffs)
+        return {
+            "side": input["side"],
+            "probability": round(p, 4),
+            "model": loaded.meta["model"],
+            "trainedOnPatches": loaded.meta["trained_on_patches"],
+            "eloDiff": None,
+        }
+    if blue is None or red is None:
+        raise GraphQLError("give both blueTeam and redTeam, or neither")
+    if blue == red:
+        raise GraphQLError("blueTeam and redTeam must be different teams")
+    if loaded.elo_estimator is None or loaded.elo_meta is None:
+        raise GraphQLError(
+            "the loaded model has no team-strength variant; run `rift-analytics train` and "
+            "restart the API, or leave out blueTeam and redTeam"
+        )
+    meta = loaded.elo_meta
+    for team in (blue, red):
+        rated = meta["teams"].get(team)
+        if rated is None:
+            raise GraphQLError(f"unknown team {team!r}: it has no games the model was trained on")
+        if rated["games"] < meta["min_prior_games"]:
+            raise GraphQLError(
+                f"team {team!r} has {rated['games']} games; its rating needs at least "
+                f"{meta['min_prior_games']} (leave out blueTeam and redTeam to predict without it)"
+            )
+    blue_minus_red = meta["teams"][blue]["rating"] - meta["teams"][red]["rating"]
+    elo_diff = blue_minus_red if input["side"] == "Blue" else -blue_minus_red
+    p = model.win_probability(
+        loaded.elo_estimator, input["side"], diffs | {"elo_diff": elo_diff}, model.ELO_FEATURES
+    )
     return {
         "side": input["side"],
         "probability": round(p, 4),
-        "model": loaded.meta["model"],
-        "trainedOnPatches": loaded.meta["trained_on_patches"],
+        "model": meta["model"],
+        "trainedOnPatches": meta["trained_on_patches"],
+        "eloDiff": round(elo_diff, 2),
     }
 
 
@@ -588,14 +624,22 @@ def _format_error(error: GraphQLError, debug: bool = False) -> dict[str, Any]:
 class LoadedModel:
     estimator: Any
     meta: dict[str, Any]
+    elo_estimator: Any = None  # the team-strength model, if training saved one
+    elo_meta: dict[str, Any] | None = None  # its metadata and every team's rating
 
 
 def load_model(path: Path) -> LoadedModel | None:
-    """The model `rift-analytics train` saved, with its metadata; None if there is none."""
+    """The model `rift-analytics train` saved, with its metadata, and the team-strength model
+    beside it (`<name>_elo.joblib` and `.json`) when there is one; None if there is no model."""
     meta_path = path.with_suffix(".json")
     if not path.exists() or not meta_path.exists():
         return None
-    return LoadedModel(joblib.load(path), json.loads(meta_path.read_text(encoding="utf-8")))
+    loaded = LoadedModel(joblib.load(path), json.loads(meta_path.read_text(encoding="utf-8")))
+    elo_path = path.with_name(f"{path.stem}_elo.joblib")
+    if elo_path.exists() and elo_path.with_suffix(".json").exists():
+        loaded.elo_estimator = joblib.load(elo_path)
+        loaded.elo_meta = json.loads(elo_path.with_suffix(".json").read_text(encoding="utf-8"))
+    return loaded
 
 
 SCHEMA = make_executable_schema(

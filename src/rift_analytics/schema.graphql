@@ -21,7 +21,10 @@ type Query {
   patches: [Patch!]!
   "Pick, ban and win rates on one patch, by presence (picked or banned), highest first."
   championMeta(patch: String!, first: Int! = 20, after: String): ChampionStatConnection!
-  "P(this side wins) from its differences against the opponent at 15 minutes."
+  """
+  P(this side wins) from its differences against the opponent at 15 minutes; with
+  `blueTeam` and `redTeam`, also from the two teams' Elo ratings before the game.
+  """
   predictWinProbability(input: WinProbabilityInput!): WinProbability!
 }
 
@@ -132,13 +135,23 @@ input WinProbabilityInput {
   xpDiff15: Float!
   csDiff15: Float!
   killDiff15: Float!
+  """
+  The blue and red teams' ids (as `team(id:)` takes them). Give both or neither: with
+  both, the team-strength model adds their Elo difference; each team needs at least 10
+  games in the data the model was trained on.
+  """
+  blueTeam: ID
+  redTeam: ID
 }
 
 type WinProbability {
   side: Side!
   probability: Float!
+  "logistic_regression_elo when the teams were given, else the main model's name."
   model: String!
   trainedOnPatches: [String!]!
+  "This side's Elo rating minus its opponent's; null without teams."
+  eloDiff: Float
 }
 
 type TeamConnection {

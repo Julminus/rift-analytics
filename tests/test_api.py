@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -406,3 +407,52 @@ def test_aliases_count_against_the_budget(client: TestClient, field: str) -> Non
 
 def test_a_hundred_teams_with_a_hundred_games_fit(client: TestClient) -> None:
     gql(client, "{ teams(first: 100) { nodes { games(first: 100) { nodes { won } } } } }")
+
+
+PREDICT_TEAMS = "query($side: Side!, $blue: ID, $red: ID) { predictWinProbability(input: {side: $side, goldDiff15: 1000, xpDiff15: 500, csDiff15: 5, killDiff15: 1, blueTeam: $blue, redTeam: $red}) { side probability model eloDiff } }"  # fmt: skip
+
+
+def elo_model(setup: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    path = setup["model"].with_name("win15_elo.joblib")
+    return joblib.load(path), json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+
+
+def test_predict_with_teams_uses_their_ratings(client: TestClient, setup: dict[str, Any]) -> None:
+    m, meta = elo_model(setup)
+    rated = sorted(meta["teams"].items(), key=lambda t: t[1]["rating"])
+    (weak, w), (strong, s) = rated[0], rated[-1]
+    assert min(w["games"], s["games"]) >= meta["min_prior_games"]
+    diffs = {"gold_diff_15": 1000.0, "xp_diff_15": 500.0, "cs_diff_15": 5.0, "kill_diff_15": 1.0}
+    for side, name, gap in (("BLUE", "Blue", s["rating"] - w["rating"]), ("RED", "Red", w["rating"] - s["rating"])):  # fmt: skip
+        got = gql(client, PREDICT_TEAMS, side=side, blue=strong, red=weak)["predictWinProbability"]
+        assert got["model"] == "logistic_regression_elo"
+        assert got["eloDiff"] == round(gap, 2)
+        want = model.win_probability(m, name, diffs | {"elo_diff": gap}, model.ELO_FEATURES)
+        assert got["probability"] == round(want, 4)
+    # The stronger team is likelier to win from the same state than the weaker one would be.
+    as_strong = gql(client, PREDICT_TEAMS, side="BLUE", blue=strong, red=weak)
+    as_weak = gql(client, PREDICT_TEAMS, side="BLUE", blue=weak, red=strong)
+    assert as_strong["predictWinProbability"]["probability"] > as_weak["predictWinProbability"]["probability"]  # fmt: skip
+    # Without teams: the main model, as before.
+    plain = gql(client, PREDICT_TEAMS, side="BLUE")["predictWinProbability"]
+    assert plain["eloDiff"] is None
+    assert plain["model"] != "logistic_regression_elo"
+
+
+def test_predict_with_teams_errors(client: TestClient, setup: dict[str, Any], tmp_path: Path) -> None:  # fmt: skip
+    _, meta = elo_model(setup)
+    a, b = list(meta["teams"])[:2]
+    assert "both blueTeam and redTeam" in gql_error(client, PREDICT_TEAMS, side="BLUE", blue=a)
+    assert "different teams" in gql_error(client, PREDICT_TEAMS, side="BLUE", blue=a, red=a)
+    assert "unknown team 'nope'" in gql_error(client, PREDICT_TEAMS, side="BLUE", blue=a, red="nope")  # fmt: skip
+    # A model folder with a team below the minimum, and one without the Elo model.
+    for f in ("win15.joblib", "win15.json", "win15_elo.joblib"):
+        (tmp_path / f).write_bytes(setup["model"].with_name(f).read_bytes())
+    meta["teams"][b]["games"] = 3
+    (tmp_path / "win15_elo.json").write_text(json.dumps(meta), encoding="utf-8")
+    with TestClient(create_app(setup["url"], tmp_path / "win15.joblib")) as c:
+        assert f"team {b!r} has 3 games" in gql_error(c, PREDICT_TEAMS, side="RED", blue=a, red=b)
+        (tmp_path / "win15_elo.json").unlink()
+    with TestClient(create_app(setup["url"], tmp_path / "win15.joblib")) as c:
+        assert "no team-strength variant" in gql_error(c, PREDICT_TEAMS, side="RED", blue=a, red=b)
+        assert gql(c, PREDICT_TEAMS, side="RED")["predictWinProbability"]["eloDiff"] is None
