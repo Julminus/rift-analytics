@@ -195,9 +195,11 @@ proof. `rift-analytics drift`, with its alert rule written down first
 ([`docs/prereg-s18f-drift.md`](docs/prereg-s18f-drift.md)), raised no alert on any held-out
 patch or month with 100+ games. But it is not a sensitive smoke alarm: it caught a 50% gold
 inflation in only 75.5% of 300-game batches, and on random 300-game batches of the same
-held-out games it alerted 7% of the time. Four windows (16.16, 16.17, August, September) were
-off in calibration by 3.3 to 3.6 points, beyond chance but under the rule's 5-point line
-(the README's "Watching for drift" has the full table and the post-hoc notes). For 2027 it
+held-out games it alerted 7% of the time. Post hoc: two overlapping pairs of windows had a
+calibration interval just excluding 0, 16.16 and August with blue winning 3.3 and 3.4 points
+more than predicted, 16.17 and September 3.5 and 3.6 points less; after looking at nine
+windows, that is a weak signal, and it is under the rule's 5-point line (the README's
+"Watching for drift" has the full table). For 2027 it
 is the first thing to run.
 
 **What the model can't see:** the draft, the scaling of the two compositions, who is on the

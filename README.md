@@ -253,14 +253,14 @@ Two expectations failed: the false-alarm rate is above 5%, and a 50% gold inflat
 three times in four, not four in five. Neither miss is far outside chance (14 of 200 would
 happen about one time in eight if the true rate were 5%), and "nothing wrong" is relative:
 the batches come from patches where re-training gained nothing, but the pool they are drawn
-from has an excess log loss of 0.010 itself, half the alert line, so some of those 7% may be
-real, small drift. After the run (post hoc, not registered), unchanged batches drawn the
+from has an excess log loss of 0.010 itself (−0.009 to 0.030, so not distinguishable from 0),
+half the alert line, so some of those 7% may be real, small drift. After the run (post hoc, not registered), unchanged batches drawn the
 same way (seed 18) at other sizes alerted 13.5% of the time at 100 games, 10% at 200, 7% at
-300 and 2.5% at 600 or 1,000 (the batches overlap heavily, so these are not 200 independent
-tries). Read an alert on a few hundred games as "look closer" and judge a season on 600 or
-more. Also post hoc: four windows (16.16, 16.17, August, September) had a
-calibration-in-the-large interval excluding 0, between 3.3 and 3.6 points; the 0.05 floor is
-what kept them from alerting. The breaks are synthetic, and the check needs results, so it
+300 and 2.5% at 600 or 1,000 (two batches share games, about 13% of them at 300 and 43% at
+1,000, so these are not 200 independent tries). Read an alert on a few hundred games as "look closer" and judge a season on 600 or
+more. Also post hoc: two overlapping pairs of windows had a calibration-in-the-large
+interval just excluding 0 (16.16 and August, which share most of their games, +3.3 and +3.4
+points; 16.17 and September −3.5 and −3.6); the 0.05 floor is what kept them from alerting. The breaks are synthetic, and the check needs results, so it
 can only run after a batch of games has been played.
 
 ## The GraphQL API
