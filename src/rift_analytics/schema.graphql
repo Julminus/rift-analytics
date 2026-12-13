@@ -65,6 +65,7 @@ type Elo {
   asOf: DateTime!
 }
 
+"A team's games with a result, and its wins among them."
 type Record {
   games: Int!
   wins: Int!

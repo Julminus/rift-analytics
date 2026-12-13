@@ -4,7 +4,8 @@
 --
 -- Only games with timeline data (data_completeness = 'complete'); teams with fewer than 5
 -- such games are left out, and so is the 'unknown team' key, which pools unrelated teams.
--- A gold difference of exactly 0 counts as neither ahead nor behind.
+-- A gold difference of exactly 0 counts as neither ahead nor behind. `games` and the gold
+-- columns count every such game; the win rates skip a game without a result.
 with games as (
     select f.team_key, f.result, f.golddiffat10, f.golddiffat15
     from fact_game as f

@@ -172,6 +172,32 @@ def test_teams_by_league_with_records(client: TestClient, setup: dict[str, Any])
     assert one["games"]["pageInfo"]["hasNextPage"] is True
 
 
+def test_record_leaves_out_a_game_without_a_result(
+    client: TestClient, setup: dict[str, Any]
+) -> None:
+    # it used to count in `games`, so winRate (wins / games) came out too low
+    query = "{ teams(first: 1) { nodes { id record { games wins winRate } } } }"
+    before = gql(client, query)["teams"]["nodes"][0]
+    team = before["id"]
+    won = scalar(setup, f"select min(gameid) from fact_game join dim_team using (team_key) where team_id = '{team}' and result")  # fmt: skip
+    game = {"g": won}
+    with setup["engine"].begin() as conn:
+        sides = conn.execute(text("select side, result from fact_game where gameid = :g"), game).all()  # fmt: skip
+        conn.execute(text("update fact_game set result = null where gameid = :g"), game)
+    try:
+        record = gql(client, query)["teams"]["nodes"][0]["record"]
+    finally:  # the module's other tests share this database
+        with setup["engine"].begin() as conn:
+            for side, result in sides:
+                conn.execute(
+                    text("update fact_game set result = :r where gameid = :g and side = :s"),
+                    {**game, "r": result, "s": side},
+                )
+    games, wins = before["record"]["games"] - 1, before["record"]["wins"] - 1
+    assert (record["games"], record["wins"]) == (games, wins)
+    assert record["winRate"] == round(wins / games, 4)
+
+
 def test_player_search_is_literal(client: TestClient) -> None:
     some = gql(client, '{ players(first: 5, search: "FX_00") { nodes { id name } } }')["players"]["nodes"]  # fmt: skip
     assert some

@@ -190,7 +190,12 @@ class Loaders:
     async def _records(self, keys: list[int]) -> dict[int, dict[str, int]]:
         self.budget.spend(len(keys))
         stmt = (
-            select(fact_game.c.team_key, func.count(), func.count().filter(fact_game.c.result))
+            # games with a result: one without has no winner, so it can't count in winRate
+            select(
+                fact_game.c.team_key,
+                func.count(fact_game.c.result),
+                func.count().filter(fact_game.c.result),
+            )
             .where(fact_game.c.team_key.in_(keys))
             .group_by(fact_game.c.team_key)
         )

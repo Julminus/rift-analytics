@@ -45,7 +45,7 @@ select
     round(s.picks::numeric / g.games, 4) as pick_rate,
     round(s.bans::numeric / g.games, 4) as ban_rate,
     round((s.picks + s.bans)::numeric / g.games, 4) as presence,
-    round(s.wins::numeric / nullif(s.decided, 0), 4) as win_rate,  -- null if never picked
+    round(s.wins::numeric / nullif(s.decided, 0), 4) as win_rate,  -- null if never picked in a game with a result
     rank() over (partition by s.patch_key order by s.picks + s.bans desc) as presence_rank
 from stats as s
 join games_per_patch as g using (patch_key)
