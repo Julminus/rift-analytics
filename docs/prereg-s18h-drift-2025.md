@@ -153,7 +153,8 @@ plan short of a runnable command. Parts 1 and 2 stay as committed; this part cor
   written, so the held-out 1.0% largely repeats a verdict that was known.
 - The held-out power, 97.0%, is not the same signal as the search's 85.5%. On the held-out
   gold ×1.5 batches PSI (A) fired in 153 of 200 and excess log loss (B) in 161 (80.5%); on
-  the search batches A fired in 2 and B in 171. B alone held up; A was the gain.
+  the search batches A fired in 2 and B in 171. B barely held its level (85.5% to 80.5%); A
+was the gain.
 - The Wilson intervals in part 2 treat the 200 batches as independent; they are not (each
   400-game batch is 29% of the search games and 44% of the held-out ones), so the true
   uncertainty is wider than those intervals.
@@ -163,16 +164,18 @@ plan short of a runnable command. Parts 1 and 2 stay as committed; this part cor
 - In `choose()`, if the fallback had been needed, ties on power would have gone to the rule
   earlier in the grid. Part 1 didn't say so; the fallback was not used.
 
-**The 2025 run, as commands** (from the repository root; `<2025>` is
-`data/raw/2025_LoL_esports_match_data_from_OraclesElixir.csv`, `<2026>` the 2026 file; each
-report goes to `docs/results/drift-2025/`, exit code 0 ok, 3 alert, 4 too few games):
-
-```bash
-M="--rule v2 --model models/oe2026/win15.joblib --csv <2025> <2026>"
-uv run rift-analytics drift $M --since 2025-01-01 --until 2026-01-01 > docs/results/drift-2025/season.json
-uv run rift-analytics drift $M --since 2025-MM-01 --until <first day of the next month> > docs/results/drift-2025/month-2025-MM.json   # MM = 01 to 12
-uv run rift-analytics drift $M --patch <name> --until 2026-01-01 > docs/results/drift-2025/patch-<name>.json   # each patch in the 2025 file
-```
+**The 2025 run, as one script** (revised after a second review, still before any 2025 data:
+the first version's commands had placeholders and no output folder).
+[`scripts/drift_2025.sh`](../scripts/drift_2025.sh), from the repository root in Git Bash,
+runs `rift-analytics drift --rule v2 --model models/oe2026/win15.joblib` with
+`--csv <2025 file> <2026 file>` on the season (`--since 2025-01-01 --until 2026-01-01`), each
+of the 12 months (`--since 2025-MM-01 --until` the next first of the month) and each patch
+named in the 2025 file (`--patch`, within the same dates). It writes one JSON report per
+batch to `docs/results/drift-2025/` and every batch's exit code to `exit-codes.txt` there:
+0 ok, 3 alert, 4 too few games, 1 an error (for instance no game in the batch), which is
+listed and not judged. Tried on 2026 (`YEAR=2026`, the 2026 file as the new one): the season
+(2,312 games), August to October and 16.16–16.18 "ok", November, December, 16.20, 16.22 and
+16.23 "too few games", and the training months and patches exit 1, as they should.
 
 **The decision rule, completed:**
 
@@ -182,4 +185,6 @@ uv run rift-analytics drift $M --patch <name> --until 2026-01-01 > docs/results/
   "broke". Otherwise, if at least k judged months alert through B or C: "part of 2025 broke"
   (named), whatever A did on the season. Otherwise, if the season alerts through A: "the game
   moved, the model held". Otherwise: "not shown to break".
+- A month is judged when its verdict is not "too few games" and it ran (exit 0 or 3); m
+  counts those. A month under 400 games still lists reasons, and they don't count.
 - With 0 or 1 judged months, k = 2 can't be reached, and only the season decides.

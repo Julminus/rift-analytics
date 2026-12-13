@@ -353,6 +353,8 @@ def test_the_s18h_selection_is_the_pre_registered_one(monkeypatch: pytest.Monkey
     weak = {"false_alarms": 0.05, "power": 0.5}
     fallback = miss | {names[0]: weak, names[5]: weak | {"power": 0.7}, names[9]: weak}
     assert s.choose(fallback) == (names[5], False)  # the most power, whatever the batch size
+    tie = fallback | {names[7]: weak | {"power": 0.7}}
+    assert s.choose(tie) == (names[5], False)  # a tie goes to the rule earlier in the grid
     with pytest.raises(SystemExit):
         s.choose(miss)  # ...and nothing keeps false alarms down
     both = {"false_alarms": 0.05, "power": 0.8}

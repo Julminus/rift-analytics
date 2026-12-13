@@ -287,13 +287,14 @@ below 80% at 300 and 400 games, and the second changed no batch at all: in these
 excess whose interval cleared 0 on 300+ games was already above 0.03. The power target is met
 with no room to spare on the search games (171 of 200; Wilson interval 80.0% to 89.7% if the
 batches were independent, which they aren't: a batch is 29% of the search games and 44% of
-the held-out ones). The held-out 97% owes its gain to PSI: excess log loss alone caught 80.5%
-there and PSI 76.5%, against 85.5% and 1% on the search batches. v2 also gives up something: a batch
-of 100 to 399 games, which v1 judged, can no longer alert. On 2025 the registered reading is: the whole season alerting through
-excess log loss or calibration means the model broke; through PSI alone, that the game
-moved but the model held; and 2 or 3 months alerting through excess log loss or calibration
-(by how many are judged) that part of 2025 broke. The commands and output files are in the
-registration's part 3, added after a review and still before any 2025 game.
+the held-out ones). The held-out 97% owes its gain to PSI: excess log loss caught 80.5% there
+(with or without PSI) and PSI 76.5%, against 85.5% and 1% on the search batches. v2 also gives up something: a batch
+of 100 to 399 games, which v1 judged, can no longer alert. On 2025 the registered reading, in this order: the whole season alerting
+through excess log loss or calibration means the model broke; otherwise 2 or 3 months
+alerting that way (by how many are judged) mean part of 2025 broke; otherwise the season
+alerting through PSI alone means the game moved but the model held; otherwise, not shown to
+break. `scripts/drift_2025.sh` runs all of it (part 3 of the registration, added after two
+reviews and still before any 2025 game).
 
 ## The GraphQL API
 
