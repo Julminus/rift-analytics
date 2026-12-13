@@ -115,7 +115,7 @@ def main() -> None:
     meta = json.loads(args.model.with_suffix(".json").read_text(encoding="utf-8"))
     model = joblib.load(args.model)
     games = games_from_csv([args.csv])
-    reference, held_out = drift.split(games.dropna(subset=["patch"]), meta["trained_on_patches"])
+    reference, held_out = drift.split(games, meta["trained_on_patches"])
 
     # The CSV path must give the games the model was trained and scored on (through the DB).
     x = list(FEATURES)
@@ -169,7 +169,7 @@ def main() -> None:
             "by_break": power(model, reference, held_out, BREAKS),
         },
         # Post hoc (not in the pre-registration): how the false-alarm rate depends on the
-        # batch size, the same draws at other sizes, unchanged.
+        # batch size: unchanged batches drawn the same way (seed 18) at other sizes.
         "post_hoc_false_alarms_by_batch_size": {
             n: power(model, reference, held_out, {"none": BREAKS["none"]}, n)["none"]
             for n in (100, 200, 300, 600, 1000)

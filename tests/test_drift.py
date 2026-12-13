@@ -101,7 +101,47 @@ def test_check_alerts_on_each_rule(fitted: tuple[object, pd.DataFrame]) -> None:
     assert [r[0] for r in drift.check(lr, reference, flipped)["reasons"]] == ["B"]
     wins = batch["blue_win"].to_numpy() == 1
     cut = batch.assign(blue_win=np.where(wins & (np.arange(1_000) % 3 == 0), 0, batch["blue_win"]))
-    assert "C" in {r[0] for r in drift.check(lr, reference, cut)["reasons"]}
+    r = drift.check(lr, reference, cut)
+    assert "C" in {r[0] for r in r["reasons"]}
+    assert r["performance"]["calibration_in_the_large"]["value"] < 0  # observed minus predicted
+
+
+NEUTRAL = (0.0, -0.01, 0.01)
+
+
+@pytest.mark.parametrize(
+    ("psi", "excess", "citl", "fired"),
+    [
+        (0.25, NEUTRAL, NEUTRAL, ["A"]),
+        (0.2499, NEUTRAL, NEUTRAL, []),
+        (0.0, (0.02, 1e-9, 0.05), NEUTRAL, ["B"]),
+        (0.0, (0.02, 0.0, 0.05), NEUTRAL, []),  # big enough, but the interval reaches 0
+        (0.0, (0.0199, 0.01, 0.03), NEUTRAL, []),  # sure, but too small
+        (0.0, NEUTRAL, (0.05, 1e-9, 0.1), ["C"]),
+        (0.0, NEUTRAL, (-0.05, -0.1, -1e-9), ["C"]),
+        (0.0, NEUTRAL, (0.05, 0.0, 0.1), []),
+        (0.0, NEUTRAL, (-0.05, -0.1, 0.0), []),
+        (0.0, NEUTRAL, (0.0499, 0.01, 0.09), []),
+        (0.3, (0.05, 0.01, 0.09), (0.1, 0.05, 0.15), ["A", "B", "C"]),
+    ],
+)
+def test_the_alert_rule_at_its_boundaries(
+    fitted: tuple[object, pd.DataFrame],
+    monkeypatch: pytest.MonkeyPatch,
+    psi: float,
+    excess: tuple[float, float, float],
+    citl: tuple[float, float, float],
+    fired: list[str],
+) -> None:
+    lr, reference = fitted
+    perf = {"log_loss": NEUTRAL, "brier": NEUTRAL, "roc_auc": NEUTRAL}
+    perf |= {"excess_log_loss": excess, "calibration_in_the_large": citl}
+    monkeypatch.setattr(drift, "psi", lambda ref, new: psi)
+    monkeypatch.setattr(drift, "performance", lambda *args: perf)
+    r = drift.check(lr, reference, games(drift.MIN_GAMES, seed=7, patch="16.02"))
+    assert sorted({reason[0] for reason in r["reasons"]}) == fired
+    assert r["alert"] == bool(fired)
+    assert r["verdict"] == ("alert" if fired else "ok")
 
 
 def test_check_needs_min_games_to_alert(fitted: tuple[object, pd.DataFrame]) -> None:
@@ -124,6 +164,10 @@ def test_split_never_puts_a_training_game_in_the_batch() -> None:
     assert set(batch["patch"]) == {"16.03"}
     _, batch = drift.split(g, ["16.01"], since="2026-01-15", until="2026-03-01")
     assert set(batch["patch"]) == {"16.02"}  # 16.01's late games stay out
+    no_patch = games(5, 9, "16.04", "2026-01-02").assign(patch=pd.NA)
+    ref, batch = drift.split(pd.concat([g, no_patch]), ["16.01"])
+    assert len(ref) == 30
+    assert len(batch) == 60  # games without a patch can't be placed: in neither
     with pytest.raises(ValueError, match="training patches is loaded"):
         drift.split(g, ["15.24"])
     with pytest.raises(ValueError, match="no game outside"):
@@ -146,6 +190,18 @@ def test_games_from_csv_matches_the_file(tmp_path: Path) -> None:
     assert got["game_date"].is_monotonic_increasing
     # A game in two files is read once.
     pd.testing.assert_frame_equal(model.games_from_csv([path, path]), got.reset_index())
+
+
+def test_games_from_csv_drops_a_game_a_later_file_breaks(tmp_path: Path) -> None:
+    path, later = tmp_path / "games.csv", tmp_path / "corrected.csv"
+    write_csv(path, 60, seed=32)
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False)
+    gone = model.games_from_csv([path])["gameid"].iloc[0]
+    red_row = (raw["gameid"] == gone) & (raw["position"] == "team") & (raw["side"] == "Red")
+    raw[~red_row].to_csv(later, index=False)  # the game is no longer loadable: its load deletes it
+    got = model.games_from_csv([path, later])
+    assert gone not in set(got["gameid"])
+    assert len(got) == len(model.games_from_csv([path])) - 1
 
 
 @pytest.mark.postgres
@@ -182,6 +238,8 @@ def test_drift_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: 
     report = json.loads(capsys.readouterr().out)
     assert report["verdict"] == "ok"
     assert report["games"] > drift.MIN_GAMES
+    assert cli.main([*args, "--since", "2024-05-20", "--until", "2024-05-21"]) == 4
+    assert json.loads(capsys.readouterr().out)["verdict"] == "too few games"
     monkeypatch.setattr(drift, "PSI_ALERT", 0.0)  # every feature drifts
     assert cli.main([*args, "--patch", "14.10"]) == 3
     assert json.loads(capsys.readouterr().out)["alert"]
@@ -192,6 +250,10 @@ def test_drift_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: 
 def test_drift_without_a_model_explains(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
     assert cli.main(["drift", "--model", str(tmp_path / "none.joblib"), "--csv", "x.csv"]) == 1
     assert "none.json" in capsys.readouterr().err
+    path, csv = _model_on_fixture(tmp_path)
+    path.with_suffix(".json").write_text("{}")
+    assert cli.main(["drift", "--model", str(path), "--csv", str(csv)]) == 1
+    assert "lacks trained_on_patches" in capsys.readouterr().err
 
 
 @pytest.mark.postgres

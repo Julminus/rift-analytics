@@ -65,6 +65,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
 
             meta = json.loads(args.model.with_suffix(".json").read_text(encoding="utf-8"))
+            if "trained_on_patches" not in meta:
+                raise ValueError(f"{args.model.with_suffix('.json')} lacks trained_on_patches")
             if args.csv:
                 games = model.games_from_csv(args.csv)
             else:
@@ -76,6 +78,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(found, indent=2))
             if found["alert"]:
                 return 3
+            if found["verdict"] == "too few games":
+                return 4
         elif args.command == "serve":
             try:
                 import uvicorn
@@ -151,11 +155,11 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "drift",
-        help="has the model drifted on newer games? exit 3 on an alert (needs [model])",
+        help="has the model drifted on newer games? exit 3: alert, 4: too few games",
         description="Feature and performance drift of a batch of games against the model's "
         "training patches, with the alert rule of docs/prereg-s18f-drift.md. Prints a JSON "
-        "report; exits 3 when it alerts. The batch is every game outside the training "
-        "patches, narrowed by --patch, --since and --until.",
+        "report; exits 3 when it alerts and 4 when the batch is too small to judge. The batch "
+        "is every game outside the training patches, narrowed by --patch, --since and --until.",
     )
     p.add_argument(
         "--model",

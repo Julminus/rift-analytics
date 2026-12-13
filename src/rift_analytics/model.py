@@ -81,8 +81,13 @@ def games_from_csv(paths: Sequence[Path]) -> pd.DataFrame:
     """The rows `load_games` returns once these files are loaded, read from the CSVs with no
     database: the loader's checks and integer conversion; a game in two files comes from the
     later one."""
-    teams = pd.concat([etl.prepare(etl.read_csv(p)).games for p in paths])
-    teams = teams.drop_duplicates(["gameid", "side"], keep="last")
+    frames: list[pd.DataFrame] = []
+    for path in paths:
+        prepared = etl.prepare(etl.read_csv(path))
+        # A game a later file drops is deleted by its load, so it goes from the earlier ones.
+        gone = set(prepared.dropped_game_ids)
+        frames = [f[~f["gameid"].isin(gone)] for f in frames] + [prepared.games]
+    teams = pd.concat(frames).drop_duplicates(["gameid", "side"], keep="last")
     blue = teams[teams["side"].eq("Blue") & teams["datacompleteness"].eq("complete")]
     blue, red = blue.set_index("gameid"), teams[teams["side"].eq("Red")].set_index("gameid")
     b, r = etl._convert(blue, FACT_GAME_METRICS), etl._convert(red, FACT_GAME_METRICS)

@@ -22,7 +22,7 @@ help:
 	@echo "query      run Q=side_win_rates (or another file in src/rift_analytics/sql/)"
 	@echo "notebook   re-run notebooks/eda.ipynb on what is loaded"
 	@echo "train      fit the 15-minute win-probability models; MLflow in mlruns.db, model in models/"
-	@echo "drift      check models/win15.joblib on the games outside its training patches (exit 3 = alert)"
+	@echo "drift      check models/win15.joblib on the games outside its training patches (exit 3: alert, 4: too few games)"
 	@echo "serve      the GraphQL API at http://127.0.0.1:8000/graphql (explorer in a browser)"
 	@echo "stack      everything in Docker: Postgres, MLflow (:5000), the API (:8000), on a synthetic"
 	@echo "           file, or on FILE=<a CSV in data/raw/> (use a fresh database for real data)"

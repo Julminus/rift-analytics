@@ -29,6 +29,7 @@ CITL_ALERT = 0.05
 MIN_GAMES = 100
 BOOTSTRAP = 1_000
 SEED = 18
+CHUNK = 100  # resamples at a time, so memory grows with the batch, not batch x BOOTSTRAP
 
 
 def split(
@@ -40,7 +41,9 @@ def split(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(reference, batch): the games of the model's training patches, and the games asked for
     (patches, and dates from `since` up to but not including `until`; all by default),
-    never a game of a training patch."""
+    never a game of a training patch. Games without a patch are left out, as `train` does:
+    they can't be told apart from training games."""
+    games = games.dropna(subset=["patch"])
     in_training = games["patch"].isin(trained_on).to_numpy(bool)
     keep = ~in_training
     if patches:
@@ -99,16 +102,24 @@ def performance(
     y: np.ndarray, p: np.ndarray, bootstrap: int = BOOTSTRAP, seed: int = SEED
 ) -> dict[str, tuple[float, float, float]]:
     """Each metric as (value, 2.5th, 97.5th percentile of `bootstrap` resamples of games)."""
-    n = len(y)
-    idx = np.random.default_rng(seed).integers(0, n, (bootstrap, n))
-    flat = (idx + n * np.arange(bootstrap)[:, None]).ravel()  # resample i's draws, offset i * n
-    weights = np.bincount(flat, minlength=bootstrap * n).reshape(bootstrap, n)  # draws per game
+    n, rng = len(y), np.random.default_rng(seed)
+    per_game = _per_game(y, p)
+    boots: dict[str, list[np.ndarray]] = {k: [] for k in [*per_game, "roc_auc"]}
+    for start in range(0, bootstrap, CHUNK):
+        rows = min(CHUNK, bootstrap - start)
+        idx = rng.integers(0, n, (rows, n))
+        flat = (idx + n * np.arange(rows)[:, None]).ravel()  # resample i's draws, offset i * n
+        weights = np.bincount(flat, minlength=rows * n).reshape(rows, n)  # draws per game
+        for name, v in per_game.items():
+            boots[name].append(weights @ v / n)
+        boots["roc_auc"].append(_auc(weights, y, p))
     out = {}
-    for name, v in _per_game(y, p).items():
-        lo, hi = np.percentile(weights @ v / n, [2.5, 97.5])
+    for name, v in per_game.items():
+        lo, hi = np.percentile(np.concatenate(boots[name]), [2.5, 97.5])
         out[name] = (float(v.mean()), float(lo), float(hi))
     auc = float(roc_auc_score(y, p)) if len(set(y)) == 2 else float("nan")
-    lo, hi = (auc, auc) if np.isnan(auc) else np.nanpercentile(_auc(weights, y, p), [2.5, 97.5])
+    aucs = np.concatenate(boots["roc_auc"])
+    lo, hi = (auc, auc) if np.isnan(auc) else np.nanpercentile(aucs, [2.5, 97.5])
     out["roc_auc"] = (auc, float(lo), float(hi))
     return out
 
