@@ -151,7 +151,8 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)). A new season may differ:
   `rift-analytics drift` is the check to run on it (README, "Watching for drift"). On 2026 it
   raised no alert on any held-out patch or month of 100+ games, and on random 300-game
-  batches of those games it alerted 7% of the time with nothing wrong
+  batches of those games, from patches where re-training gained nothing, it alerted 7% of
+  the time
   ([`docs/results/drift-s18f.json`](docs/results/drift-s18f.json)).
 - **Not for betting.** It is a description of past games, with no claim about future ones.
 

@@ -31,7 +31,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** the 2026 file, 9,966 games, 119,592 CSV rows, 80 MB | loaded in **8.65 s** (one run, from the host); 0 games and 0 rows dropped, every game with 10 players; 167 games are "partial" (no timeline) and 13 more have empty 15-minute values |
 | **Real:** the win-probability model on the 2,312 games of the newest patches (16.16 to 16.23), never seen in training | logistic regression **log loss 0.503, Brier 0.168, ROC AUC 0.830**, against 0.690 / 0.249 / 0.5 for always predicting the base rate; LightGBM 0.508 / 0.170 / 0.826 ([`model-s18.json`](docs/results/model-s18.json)); retrained inside the stack's container, the same four decimals |
 | **Real:** the team-strength model (the same logistic regression plus each team's Elo rating before the game), on the 2,085 of those games where both teams had played 10+ games | **log loss 0.4964, Brier 0.1659, ROC AUC 0.8352**, against 0.5095 / 0.1711 / 0.8244 without Elo on the same games ([`model-s18.json`](docs/results/model-s18.json), `team_strength`); the API uses it when a prediction names both teams |
-| **Real:** the drift check (`rift-analytics drift`), the shipped model against its held-out patches and months | **no alert** on any of the 9 windows with 100+ games (4 patches, 4 months, all 2,312 games); false alarms on random 300-game batches of those games **7.0%** (14 of 200); with gold differences ×2 or 20% of results flipped, **100%** ([`drift-s18f.json`](docs/results/drift-s18f.json)) |
+| **Real:** the drift check (`rift-analytics drift`), the shipped model against its held-out patches and months | **no alert** on any of the 9 windows with 100+ games (4 patches, 4 months, all 2,312 games); alerts on random 300-game batches of those games: as drawn **7.0%** (14 of 200; pre-registered "at most 5%", missed); gold differences ×1.5 **75.5%** ("at least 80%", missed), ×2 100%; 10% of results flipped 92.5% ([`drift-s18f.json`](docs/results/drift-s18f.json)) |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
 | Synthetic: rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
@@ -42,7 +42,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 167, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 179, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -210,7 +210,7 @@ economy) is where it could break, so `rift-analytics drift` (or `make drift`) ch
 games it wasn't trained on:
 
 ```bash
-uv run rift-analytics drift --model models/win15.joblib --patch 17.01   # exit 0: ok, 3: alert
+uv run rift-analytics drift --model models/win15.joblib --patch 17.01   # exit 0 ok, 3 alert, 4 too few games
 uv run rift-analytics drift --since 2027-01-01 --csv data/raw/2027_LoL_esports_match_data_from_OraclesElixir.csv data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
 ```
 
@@ -229,14 +229,16 @@ The alert rule was committed before the check ran on anything real
 ([`docs/prereg-s18f-drift.md`](docs/prereg-s18f-drift.md)). On a batch of 100 or more games it
 alerts when any feature's PSI is 0.25 or more, when excess log loss is 0.02 or more with its
 interval above 0, or when calibration-in-the-large is 0.05 or more from 0 with its interval
-excluding 0. A smaller batch gets "too few games".
+excluding 0. A smaller batch gets "too few games" (exit 4). Games without a patch are left
+out, as in training.
 
 Measured on 2026 ([`docs/results/drift-s18f.json`](docs/results/drift-s18f.json), from the
 raw CSV): the shipped model, trained on 16.01–16.15, raised **no alert** on any held-out
 patch with 100+ games (16.16, 16.17, 16.18, 16.20: 320 to 782 games), any month (August to
 November: 109 to 1,128) or all 2,312 games together, as expected, since re-training gained
-nothing there. 16.22 (32 games), 16.23 (19) and December (9) were too few to judge; their PSI
-was over 0.25, which is what a handful of games does to a 10-bin PSI. To test the rule's
+nothing there. 16.22 (32 games), 16.23 (19) and December (9) were too few to judge; three or
+all four of their features had a PSI over 0.25, which is what a handful of games does to a
+10-bin PSI. To test the rule's
 power, 200 random 300-game batches of the held-out games were checked as drawn and broken
 on purpose:
 
@@ -248,9 +250,13 @@ on purpose:
 | Blue's wins turned to losses, 10% / 20% of them | 93% / 100% | 20% at least 80%: held |
 
 Two expectations failed: the false-alarm rate is above 5%, and a 50% gold inflation is caught
-three times in four, not four in five. After the run (post hoc, not registered), the same
-draws at other sizes put the false-alarm rate at 13.5% for 100-game batches, 10% for 200,
-7% for 300 and 2.5% for 600 or 1,000 (these overlap heavily, so they are not 200 independent
+three times in four, not four in five. Neither miss is far outside chance (14 of 200 would
+happen about one time in eight if the true rate were 5%), and "nothing wrong" is relative:
+the batches come from patches where re-training gained nothing, but the pool they are drawn
+from has an excess log loss of 0.010 itself, half the alert line, so some of those 7% may be
+real, small drift. After the run (post hoc, not registered), unchanged batches drawn the
+same way (seed 18) at other sizes alerted 13.5% of the time at 100 games, 10% at 200, 7% at
+300 and 2.5% at 600 or 1,000 (the batches overlap heavily, so these are not 200 independent
 tries). Read an alert on a few hundred games as "look closer" and judge a season on 600 or
 more. Also post hoc: four windows (16.16, 16.17, August, September) had a
 calibration-in-the-large interval excluding 0, between 3.3 and 3.6 points; the 0.05 floor is
