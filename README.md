@@ -32,6 +32,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** the win-probability model on the 2,312 games of the newest patches (16.16 to 16.23), never seen in training | logistic regression **log loss 0.503, Brier 0.168, ROC AUC 0.830**, against 0.690 / 0.249 / 0.5 for always predicting the base rate; LightGBM 0.508 / 0.170 / 0.826 ([`model-s18.json`](docs/results/model-s18.json)); retrained inside the stack's container, the same four decimals |
 | **Real:** the team-strength model (the same logistic regression plus each team's Elo rating before the game), on the 2,085 of those games where both teams had played 10+ games | **log loss 0.4964, Brier 0.1659, ROC AUC 0.8352**, against 0.5095 / 0.1711 / 0.8244 without Elo on the same games ([`model-s18.json`](docs/results/model-s18.json), `team_strength`); the API uses it when a prediction names both teams |
 | **Real:** the drift check (`rift-analytics drift`), the shipped model against its held-out patches and months | **no alert** on any of the 9 windows with 100+ games (4 patches, 4 months, all 2,312 games); alerts on random 300-game batches of those games: as drawn **7.0%** (14 of 200; pre-registered "at most 5%", missed); gold differences ×1.5 **75.5%** ("at least 80%", missed), ×2 100%; 10% of results flipped 92.5% ([`drift-s18f.json`](docs/results/drift-s18f.json)) |
+| **Real:** the drift check's v2 rule (v1's thresholds, judged on 400+ games), chosen on 2026 by a pre-registered 16-rule grid before any 2025 game was on this machine | random 400-game batches, search patches 16.16–16.17 / held-out 16.18–16.23: false alarms **2.5% / 1.0%** (target at most 5%), gold ×1.5 caught **85.5% / 97.0%** (target at least 80%) ([`drift-s18h.json`](docs/results/drift-s18h.json)) |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
 | Synthetic: rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
@@ -42,7 +43,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 181, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 186, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -262,6 +263,33 @@ more. Also post hoc: two overlapping pairs of windows had a calibration-in-the-l
 interval just excluding 0 (16.16 and August, which share most of their games, +3.3 and +3.4
 points; 16.17 and September −3.5 and −3.6); the 0.05 floor is what kept them from alerting. The breaks are synthetic, and the check needs results, so it
 can only run after a batch of games has been played.
+
+**A v2 rule, fixed before 2025 exists here.** Because v1 missed two of its own targets, a v2
+was chosen on 2026 alone while the 2025 file still could not be downloaded
+([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md): the targets, a 16-rule
+grid and the selection rule were committed before the search; the chosen rule and its 2025
+plan before any 2025 game). The search used batches of patches 16.16–16.17 only; 16.18–16.23
+(910 games) were kept for one check of the chosen rule
+([`docs/results/drift-s18h.json`](docs/results/drift-s18h.json),
+`scripts/drift_s18h.py`). The grid's pick, **v2, keeps v1's thresholds and judges only
+batches of 400 or more games** (`rift-analytics drift --rule v2`; v1 stays the default and
+reproduces S18f's file byte for byte):
+
+| 200 batches of 400 games | Search (16.16–16.17) | Held out (16.18–16.23) | Target |
+|---|---|---|---|
+| Unchanged (false alarms) | 2.5% | 1.0% | at most 5%: met |
+| Gold difference ×1.5 | 85.5% | 97.0% | at least 80%: met |
+| Gold ×1.25 / results flipped 5% | 40.5% / 61.5% | 23.5% / 61.5% | reported |
+
+Neither a 97.5% (Bonferroni) interval nor a 0.03 excess threshold helped: the first pushed power
+below 80% at 300 and 400 games, and the second changed no batch at all, because an
+excess whose interval clears 0 on 300+ games is already above 0.03. The power target is met
+with no room to spare on the search games (171 of 200, Wilson interval 80.0% to 89.7%), and
+the held-out batches share 44% of their games with each other, so both columns are less sure
+than 200 batches sound. On 2025 the registered reading is: the whole season alerting through
+excess log loss or calibration means the model broke; through PSI alone, that the game
+moved but the model held; and 2 or 3 alerting months (by how many are judged) that part of
+2025 broke.
 
 ## The GraphQL API
 
@@ -484,7 +512,7 @@ games generated by `rift-analytics fixture --games 24`.
 [Claude Code](https://claude.com/claude-code), Anthropic's coding agent running Claude Opus,
 wrote this repository from a written plan (not in the repository). Sessions S13 (the data
 layer), S14 (SQL analytics), S15 (the model), S16 (the API) and S17 (the stack and the
-load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request; S18 (the real 2026 data, the model re-trained on it and [`ANALYSIS.md`](ANALYSIS.md)) ran on 2026-12-11 the same way. The team-strength model in the API ran on 2026-12-12, unattended overnight, from a one-paragraph brief, and the drift check on 2026-12-13 the same way. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
+load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request; S18 (the real 2026 data, the model re-trained on it and [`ANALYSIS.md`](ANALYSIS.md)) ran on 2026-12-11 the same way. The team-strength model in the API ran on 2026-12-12, unattended overnight, from a one-paragraph brief, the drift check on 2026-12-13 the same way, and its v2 rule on 2026-12-14. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
 and was made under the owner's git identity.
 
 **What Claude wrote:** the code, the tests, the SQL, the notebook, the model and its card, the synthetic fixture
@@ -519,8 +547,10 @@ checked against the results files, not against the games.
 2. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break. The check is built and
-   measured ([Watching for drift](#watching-for-drift)); what is left is to run it on 2025's or
-   2027's games against the 2026 model, and, if it alerts, re-train and say so.
+   measured ([Watching for drift](#watching-for-drift)), and a v2 rule and the exact 2025
+   run are registered ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md)).
+   What is left is to run it on 2025's games when the file downloads, then on 2027's, and,
+   if it alerts, re-train and say so.
 
 ## License
 

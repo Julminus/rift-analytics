@@ -59,6 +59,12 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   CSV path gives the database's games: the same 7,474 training and 2,312 held-out games, a
   re-fit identical to the saved model, and the saved test log loss (0.5031). Every draw is
   seeded, so a re-run writes the same file.
+- `drift-s18h.json`: `uv run python scripts/drift_s18h.py --json docs/results/drift-s18h.json`
+  on 2026-12-14, from the same CSV and model, as pre-registered in
+  [`../prereg-s18h-drift-2025.md`](../prereg-s18h-drift-2025.md): the 16-rule grid on
+  batches of 16.16–16.17, the selection, then the chosen rule (and v1, the same batches) on
+  every break, on those batches and on batches of 16.18–16.23. Seeded; a re-run writes the
+  same file.
 - `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
   database and model) running one query.
 - `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API

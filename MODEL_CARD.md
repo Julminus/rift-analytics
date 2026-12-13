@@ -154,7 +154,10 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   batches of those games, from patches where re-training gained nothing, it alerted 7% of
   the time (pre-registered at most 5%: missed), and it caught a 1.5× gold inflation in 75.5%
   of batches (80% expected: missed)
-  ([`docs/results/drift-s18f.json`](docs/results/drift-s18f.json)).
+  ([`docs/results/drift-s18f.json`](docs/results/drift-s18f.json)). A v2 rule (v1's
+  thresholds on 400+ games; `--rule v2`) met both targets on 2026 (false alarms 2.5% and
+  1.0%, gold ×1.5 caught 85.5% and 97.0%, on search and held-out patches) and is registered
+  for 2025 ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md)).
 - **Not for betting.** It is a description of past games, with no claim about future ones.
 
 ## How to reproduce
