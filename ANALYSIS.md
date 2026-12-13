@@ -190,6 +190,13 @@ Three things limit this. The re-trained fit always contains all 7,474 frozen gam
 construction. And "every earlier patch" includes some games played after a test patch began,
 as in the main split. So, narrowly: adding the newer patches didn't improve 2026 predictions.
 
+**Would a drift check have agreed?** Yes. `rift-analytics drift`, with its alert rule
+written down first ([`docs/prereg-s18f-drift.md`](docs/prereg-s18f-drift.md)), raised no
+alert on any held-out patch or month with 100+ games. It is not a perfect smoke alarm: on
+random 300-game batches of the same games it alerted 7% of the time with nothing wrong, and
+it caught a 50% gold inflation in 75.5% of batches (the README's "Watching for drift" has the
+full table). For 2027 it is the first thing to run.
+
 **What the model can't see:** the draft, the scaling of the two compositions, who is on the
 map at 15:00, the dragons and other objectives taken so far, objective timers, and team
 quality. It is the state of the game at

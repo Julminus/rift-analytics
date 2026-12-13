@@ -52,6 +52,13 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   `scripts/analysis_s18.py --json docs/results/analysis-s18.json --img docs/img` on the same
   database, after `model-s18.json` (it reads the calibration from it). The bootstrap is
   seeded, so a re-run on the same data writes the same file.
+- `drift-s18f.json`: `uv run python scripts/drift_s18f.py --json docs/results/drift-s18f.json`
+  on 2026-12-13, from the same CSV (no database; SHA-256 starting `37833c6e53d61222`, the
+  same download) and `models/oe2026/win15.joblib`, as pre-registered in
+  [`../prereg-s18f-drift.md`](../prereg-s18f-drift.md). The script first checks that the
+  CSV path gives the database's games: the same 7,474 training and 2,312 held-out games, a
+  re-fit identical to the saved model, and the saved test log loss (0.5031). Every draw is
+  seeded, so a re-run writes the same file.
 - `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
   database and model) running one query.
 - `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API
