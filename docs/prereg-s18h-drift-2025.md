@@ -55,3 +55,86 @@ rule registered is the one with the highest power among those with false alarms 
 alarms come first: a check that cries wolf on a good model gets ignored), with its miss
 stated. The chosen rule is then run once on the held-out games and reported as it comes
 out, met or missed.
+
+## Part 2. What the search found, and the rule registered for 2025
+
+Written after the search (`scripts/drift_s18h.py`, results in
+[`results/drift-s18h.json`](results/drift-s18h.json), code at commit `5ca2c34`) and before
+any 2025 game exists on this machine.
+
+**The search, on 16.16–16.17** (200 batches each; false alarms / power against gold ×1.5):
+
+| Minimum batch | 95% intervals | 97.5% intervals |
+|---|---|---|
+| 300 | 5.5% / 72.5% | 3.5% / 62.0% |
+| **400** | **2.5% / 85.5%** | 0.5% / 75.0% |
+| 500 | 3.5% / 94.5% | 2.0% / 90.0% |
+| 600 | 3.0% / 98.0% | 0.5% / 96.0% |
+
+The excess log loss threshold, 0.02 or 0.03, made no difference to any batch: at 300 games
+and more, an excess whose interval is above 0 is already above 0.03, so B is decided by its
+interval, not its threshold. The table shows each pair once.
+
+**Chosen, by the rule of part 1: v2 = v1's thresholds, judged only on 400 or more games**
+(PSI ≥ 0.25; excess log loss ≥ 0.02 with its 95% interval above 0; |calibration-in-the-large|
+≥ 0.05 with its 95% interval excluding 0). It meets both targets on the search games: 5 of
+200 unchanged batches alerted (2.5%, Wilson 95% interval 1.1% to 5.7%), all through B; 171 of
+200 gold ×1.5 batches did (85.5%, 80.0% to 89.7%), so the power target is met with no room
+to spare. The cheaper option, the same rule on 300 games, missed false alarms by one batch
+(11 of 200).
+
+**Held-out, 16.18–16.23** (910 games, never used in the search; 200 batches of 400, seed 20;
+each batch is 44% of these games, so the batches overlap heavily):
+
+| Break | Search batches | Held-out batches |
+|---|---|---|
+| none (false alarms) | 2.5% | **1.0%** (2 of 200, both C) |
+| gold ×1.25 | 40.5% | 23.5% |
+| gold ×1.5 (power target) | 85.5% | **97.0%** |
+| gold ×2 | 100% | 100% |
+| results flipped 5% / 10% / 20% | 61.5 / 96.5 / 100% | 61.5 / 99.5 / 100% |
+| blue's wins cut 10% / 20% | 90.5 / 100% | 99.0 / 100% |
+
+Both targets hold on the held-out games. v2 changes no threshold, so it makes nothing easier
+or harder to alert on; it declines to judge batches under 400 games, which is where v1's
+false alarms came from (S18f, post hoc: 13.5% at 100 games). On the 2026 windows of S18f
+nothing changes but the verdicts of small batches: no alert anywhere, and 16.20 (320 games)
+and November (109) join 16.22, 16.23 and December as "too few games".
+
+### How v2 will be applied to 2025, fixed now
+
+- **Rule and code:** `RULES["v2"]` in `src/rift_analytics/drift.py` as of `5ca2c34`, through
+  `rift-analytics drift --rule v2`. 1,000 bootstrap resamples, seed 18, as in v1.
+- **Model:** `models/oe2026/win15.joblib`, the logistic regression fitted on 2026 patches
+  16.01–16.15 (sha256 `c599b9d7e6126a126f9b025f6c78529510c98e1054ceadfcd32fcb20dd736446`; it
+  is not in git, and S18f showed that re-fitting it from the 2026 CSV gives identical
+  predictions). Reference: its 7,474 training games, read from the 2026 CSV.
+- **Data:** the 2025 Oracle's Elixir CSV as downloaded, unedited, read with the 2026 CSV
+  (`--csv <2025 file> <2026 file>`). Games without a patch are left out, as in training. If
+  the reader can't parse the 2025 file, only the reader is fixed, and that is reported.
+- **Batches:**
+  1. **the 2025 season** (primary): `--since 2025-01-01 --until 2026-01-01` (the 2026 file
+     starts on 2026-01-08, so this is 2025's games only);
+  2. **each calendar month of 2025**: `--since YYYY-MM-01 --until` the first of the next month;
+  3. **each 2025 patch**, by the name in the file's `patch` column (`--patch`; no 2025 name can
+     be one of 2026's 16.NN).
+
+  A batch under 400 games gets "too few games" and is listed, not judged.
+- **Expected if the model holds:** no alert on the season; months and patches alert about as
+  often as 2026's unchanged batches (2.5% on the search games, 1% on the held-out ones).
+- **What counts as "the model broke":**
+  - **broke:** the season batch alerts through B or C (its predictions are worse than it
+    expects, or biased toward one side);
+  - **the game moved, the model held:** the season alerts only through A (a feature's PSI),
+    with B and C quiet; reported as drift in the game, not a broken model;
+  - **part of 2025 broke:** the season doesn't alert, but at least k of the m judged months
+    do, where k is the smallest count with a chance under 5% if each month alerted
+    independently 5% of the time (k = 2 for m ≤ 7, k = 3 for m from 8 to 14); the months are
+    named. Patches are reported, not counted (they overlap the months);
+  - otherwise: **not shown to break**, with the season's excess log loss and
+    calibration-in-the-large and their intervals, so a near miss is visible.
+- **Limits, stated now:** 2025 is the season before the model's, not after it, so this tests
+  whether the 2026 model carries to another season, the nearest test until 2027 exists. The
+  2026 rates above come from overlapping batches of one season's games, so they are less
+  certain than their 200 batches suggest. If the model broke, the next step is to re-train
+  on 2025 and say so; that is not part of this registration.
