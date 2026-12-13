@@ -7,15 +7,17 @@ was trained on, with the alert rule pre-registered in docs/prereg-s18f-drift.md.
   minus mean prediction) and excess log loss (log loss minus the log loss the model expects
   from its own predictions, which is 0 for a calibrated model whatever the mix of games), each
   with a 95% bootstrap interval over games.
-- Alert, on a batch of at least MIN_GAMES games, when any of:
-  A. a feature's PSI >= PSI_ALERT;
-  B. excess log loss >= EXCESS_LOG_LOSS_ALERT and its interval is above 0;
-  C. |calibration-in-the-large| >= CITL_ALERT and its interval excludes 0.
+- Alert, on a batch of at least `min_games` games, when any of:
+  A. a feature's PSI >= `psi`;
+  B. excess log loss >= `excess_log_loss` and its interval is above 0;
+  C. |calibration-in-the-large| >= `citl` and its interval excludes 0,
+  with the intervals of B and C at level 1 - `alpha`. RULES["v1"] is S18f's rule; RULES["v2"]
+  was chosen on 2026 alone (docs/prereg-s18h-drift-2025.md) before any 2025 game was read.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -23,10 +25,20 @@ from sklearn.metrics import roc_auc_score
 
 from rift_analytics.model import FEATURES
 
-PSI_ALERT = 0.25
-EXCESS_LOG_LOSS_ALERT = 0.02
-CITL_ALERT = 0.05
-MIN_GAMES = 100
+
+class Rule(NamedTuple):
+    psi: float
+    excess_log_loss: float
+    citl: float
+    min_games: int
+    alpha: float  # B's and C's intervals are at level 1 - alpha
+
+
+RULES = {
+    "v1": Rule(psi=0.25, excess_log_loss=0.02, citl=0.05, min_games=100, alpha=0.05),
+    # S18h's grid pick: v1's thresholds, but judged only on 400+ games
+    "v2": Rule(psi=0.25, excess_log_loss=0.02, citl=0.05, min_games=400, alpha=0.05),
+}
 BOOTSTRAP = 1_000
 SEED = 18
 CHUNK = 100  # resamples at a time, so memory grows with the batch, not batch x BOOTSTRAP
@@ -99,9 +111,11 @@ def _auc(weights: np.ndarray, y: np.ndarray, p: np.ndarray) -> np.ndarray:
 
 
 def performance(
-    y: np.ndarray, p: np.ndarray, bootstrap: int = BOOTSTRAP, seed: int = SEED
+    y: np.ndarray, p: np.ndarray, bootstrap: int = BOOTSTRAP, seed: int = SEED, alpha: float = 0.05
 ) -> dict[str, tuple[float, float, float]]:
-    """Each metric as (value, 2.5th, 97.5th percentile of `bootstrap` resamples of games)."""
+    """Each metric as (value, and the 100 alpha/2 and 100 (1 - alpha/2) percentiles of
+    `bootstrap` resamples of games); the same seed draws the same resamples at any alpha."""
+    q = [50 * alpha, 100 - 50 * alpha]
     n, rng = len(y), np.random.default_rng(seed)
     per_game = _per_game(y, p)
     boots: dict[str, list[np.ndarray]] = {k: [] for k in [*per_game, "roc_auc"]}
@@ -115,12 +129,26 @@ def performance(
         boots["roc_auc"].append(_auc(weights, y, p))
     out = {}
     for name, v in per_game.items():
-        lo, hi = np.percentile(np.concatenate(boots[name]), [2.5, 97.5])
+        lo, hi = np.percentile(np.concatenate(boots[name]), q)
         out[name] = (float(v.mean()), float(lo), float(hi))
     auc = float(roc_auc_score(y, p)) if len(set(y)) == 2 else float("nan")
     aucs = np.concatenate(boots["roc_auc"])
-    lo, hi = (auc, auc) if np.isnan(auc) else np.nanpercentile(aucs, [2.5, 97.5])
+    lo, hi = (auc, auc) if np.isnan(auc) else np.nanpercentile(aucs, q)
     out["roc_auc"] = (auc, float(lo), float(hi))
+    return out
+
+
+def reasons(
+    rule: Rule, psis: dict[str, float], perf: dict[str, tuple[float, float, float]]
+) -> list[str]:
+    """Which parts of `rule` fire, given the PSIs and the performance at the rule's alpha."""
+    out = [f"A: {f} PSI {v:.3f} >= {rule.psi}" for f, v in psis.items() if v >= rule.psi]
+    value, lo, hi = perf["excess_log_loss"]
+    if value >= rule.excess_log_loss and lo > 0:
+        out.append(f"B: excess log loss {value:.4f} (interval {lo:.4f} to {hi:.4f})")
+    value, lo, hi = perf["calibration_in_the_large"]
+    if abs(value) >= rule.citl and (lo > 0 or hi < 0):
+        out.append(f"C: calibration-in-the-large {value:+.4f} ({lo:+.4f} to {hi:+.4f})")
     return out
 
 
@@ -130,29 +158,29 @@ def check(
     batch: pd.DataFrame,
     bootstrap: int = BOOTSTRAP,
     seed: int = SEED,
+    rule: str = "v1",
 ) -> dict[str, Any]:
-    """The drift report for one batch; `alert` is the pre-registered rule."""
+    """The drift report for one batch; `alert` is the pre-registered rule `rule`. The report's
+    intervals are 95%; the rule's own (at its alpha) are in its reasons."""
+    r = RULES[rule]
     x = list(FEATURES)
     y = batch["blue_win"].to_numpy(float)
-    perf = performance(y, model.predict_proba(batch[x])[:, 1], bootstrap, seed)
+    p = model.predict_proba(batch[x])[:, 1]
+    perf = performance(y, p, bootstrap, seed)
     ref_y = reference["blue_win"].to_numpy(float)
     ref_p = model.predict_proba(reference[x])[:, 1]
     psis = {f: psi(reference[f].to_numpy(float), batch[f].to_numpy(float)) for f in FEATURES}
-
-    reasons = [f"A: {f} PSI {v:.3f} >= {PSI_ALERT}" for f, v in psis.items() if v >= PSI_ALERT]
-    value, lo, hi = perf["excess_log_loss"]
-    if value >= EXCESS_LOG_LOSS_ALERT and lo > 0:
-        reasons.append(f"B: excess log loss {value:.4f} (interval {lo:.4f} to {hi:.4f})")
-    value, lo, hi = perf["calibration_in_the_large"]
-    if abs(value) >= CITL_ALERT and (lo > 0 or hi < 0):
-        reasons.append(f"C: calibration-in-the-large {value:+.4f} ({lo:+.4f} to {hi:+.4f})")
-    enough = len(batch) >= MIN_GAMES
+    fired = reasons(
+        r, psis, perf if r.alpha == 0.05 else performance(y, p, bootstrap, seed, r.alpha)
+    )
+    enough = len(batch) >= r.min_games
     return {
+        "rule": rule,
         "games": len(batch),
         "reference_games": len(reference),
-        "verdict": ("alert" if reasons else "ok") if enough else "too few games",
-        "alert": enough and bool(reasons),
-        "reasons": reasons,
+        "verdict": ("alert" if fired else "ok") if enough else "too few games",
+        "alert": enough and bool(fired),
+        "reasons": fired,
         "feature_psi": {f: round(v, 4) for f, v in psis.items()},
         "performance": {
             k: {"value": _r(v), "ci95": [_r(lo), _r(hi)]} for k, (v, lo, hi) in perf.items()

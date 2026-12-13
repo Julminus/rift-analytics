@@ -1,0 +1,710 @@
+{
+ "prereg": "docs/prereg-s18h-drift-2025.md",
+ "model": "models/oe2026/win15.joblib",
+ "targets": {
+  "false_alarms_at_most": 0.05,
+  "power_gold_x1.5_at_least": 0.8
+ },
+ "pools": {
+  "search": {
+   "patches": [
+    "16.16",
+    "16.17"
+   ],
+   "games": 1402,
+   "seed": 18
+  },
+  "held_out": {
+   "patches": [
+    "16.18",
+    "16.20",
+    "16.22",
+    "16.23"
+   ],
+   "games": 910,
+   "seed": 20
+  }
+ },
+ "batches": 200,
+ "bootstrap": 1000,
+ "break_seed": 19,
+ "grid": {
+  "n300 95% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 300,
+   "alpha": 0.05
+  },
+  "n300 95% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 300,
+   "alpha": 0.05
+  },
+  "n300 97.5% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 300,
+   "alpha": 0.025
+  },
+  "n300 97.5% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 300,
+   "alpha": 0.025
+  },
+  "n400 95% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 400,
+   "alpha": 0.05
+  },
+  "n400 95% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 400,
+   "alpha": 0.05
+  },
+  "n400 97.5% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 400,
+   "alpha": 0.025
+  },
+  "n400 97.5% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 400,
+   "alpha": 0.025
+  },
+  "n500 95% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 500,
+   "alpha": 0.05
+  },
+  "n500 95% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 500,
+   "alpha": 0.05
+  },
+  "n500 97.5% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 500,
+   "alpha": 0.025
+  },
+  "n500 97.5% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 500,
+   "alpha": 0.025
+  },
+  "n600 95% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 600,
+   "alpha": 0.05
+  },
+  "n600 95% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 600,
+   "alpha": 0.05
+  },
+  "n600 97.5% excess 0.02": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 600,
+   "alpha": 0.025
+  },
+  "n600 97.5% excess 0.03": {
+   "psi": 0.25,
+   "excess_log_loss": 0.03,
+   "citl": 0.05,
+   "min_games": 600,
+   "alpha": 0.025
+  }
+ },
+ "search": {
+  "n300 95% excess 0.02": {
+   "false_alarms": 0.055,
+   "power": 0.725,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 7,
+    "C": 4
+   },
+   "fired_gold_x1.5": {
+    "A": 9,
+    "B": 143,
+    "C": 4
+   }
+  },
+  "n300 95% excess 0.03": {
+   "false_alarms": 0.055,
+   "power": 0.725,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 7,
+    "C": 4
+   },
+   "fired_gold_x1.5": {
+    "A": 9,
+    "B": 143,
+    "C": 4
+   }
+  },
+  "n300 97.5% excess 0.02": {
+   "false_alarms": 0.035,
+   "power": 0.62,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 4,
+    "C": 3
+   },
+   "fired_gold_x1.5": {
+    "A": 9,
+    "B": 120,
+    "C": 3
+   }
+  },
+  "n300 97.5% excess 0.03": {
+   "false_alarms": 0.035,
+   "power": 0.62,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 4,
+    "C": 3
+   },
+   "fired_gold_x1.5": {
+    "A": 9,
+    "B": 120,
+    "C": 3
+   }
+  },
+  "n400 95% excess 0.02": {
+   "false_alarms": 0.025,
+   "power": 0.855,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 5,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 2,
+    "B": 171,
+    "C": 0
+   }
+  },
+  "n400 95% excess 0.03": {
+   "false_alarms": 0.025,
+   "power": 0.855,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 5,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 2,
+    "B": 171,
+    "C": 0
+   }
+  },
+  "n400 97.5% excess 0.02": {
+   "false_alarms": 0.005,
+   "power": 0.75,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 1,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 2,
+    "B": 150,
+    "C": 0
+   }
+  },
+  "n400 97.5% excess 0.03": {
+   "false_alarms": 0.005,
+   "power": 0.75,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 1,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 2,
+    "B": 150,
+    "C": 0
+   }
+  },
+  "n500 95% excess 0.02": {
+   "false_alarms": 0.035,
+   "power": 0.945,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 7,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 189,
+    "C": 0
+   }
+  },
+  "n500 95% excess 0.03": {
+   "false_alarms": 0.035,
+   "power": 0.945,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 7,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 189,
+    "C": 0
+   }
+  },
+  "n500 97.5% excess 0.02": {
+   "false_alarms": 0.02,
+   "power": 0.9,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 4,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 180,
+    "C": 0
+   }
+  },
+  "n500 97.5% excess 0.03": {
+   "false_alarms": 0.02,
+   "power": 0.9,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 4,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 180,
+    "C": 0
+   }
+  },
+  "n600 95% excess 0.02": {
+   "false_alarms": 0.03,
+   "power": 0.98,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 6,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 196,
+    "C": 0
+   }
+  },
+  "n600 95% excess 0.03": {
+   "false_alarms": 0.03,
+   "power": 0.98,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 6,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 196,
+    "C": 0
+   }
+  },
+  "n600 97.5% excess 0.02": {
+   "false_alarms": 0.005,
+   "power": 0.96,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 1,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 192,
+    "C": 0
+   }
+  },
+  "n600 97.5% excess 0.03": {
+   "false_alarms": 0.005,
+   "power": 0.96,
+   "fired_unchanged": {
+    "A": 0,
+    "B": 1,
+    "C": 0
+   },
+   "fired_gold_x1.5": {
+    "A": 0,
+    "B": 192,
+    "C": 0
+   }
+  }
+ },
+ "chosen": {
+  "name": "n400 95% excess 0.02",
+  "rule": {
+   "psi": 0.25,
+   "excess_log_loss": 0.02,
+   "citl": 0.05,
+   "min_games": 400,
+   "alpha": 0.05
+  },
+  "meets_both_targets_on_search": true
+ },
+ "chosen_and_v1_on_search_batches": {
+  "none": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.025,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 5,
+     "C": 0
+    }
+   },
+   "v1": {
+    "alert_rate": 0.025,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 5,
+     "C": 0
+    }
+   }
+  },
+  "gold x1.25": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.405,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 81,
+     "C": 0
+    }
+   },
+   "v1": {
+    "alert_rate": 0.405,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 81,
+     "C": 0
+    }
+   }
+  },
+  "gold x1.5": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.855,
+    "batches_where_each_rule_fired": {
+     "A": 2,
+     "B": 171,
+     "C": 0
+    }
+   },
+   "v1": {
+    "alert_rate": 0.855,
+    "batches_where_each_rule_fired": {
+     "A": 2,
+     "B": 171,
+     "C": 0
+    }
+   }
+  },
+  "gold x2": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 200,
+     "B": 200,
+     "C": 0
+    }
+   },
+   "v1": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 200,
+     "B": 200,
+     "C": 0
+    }
+   }
+  },
+  "results flipped 5%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.615,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 123,
+     "C": 1
+    }
+   },
+   "v1": {
+    "alert_rate": 0.615,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 123,
+     "C": 1
+    }
+   }
+  },
+  "results flipped 10%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.965,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 193,
+     "C": 6
+    }
+   },
+   "v1": {
+    "alert_rate": 0.965,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 193,
+     "C": 6
+    }
+   }
+  },
+  "results flipped 20%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 25
+    }
+   },
+   "v1": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 25
+    }
+   }
+  },
+  "blue wins cut 10%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.905,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 155,
+     "C": 128
+    }
+   },
+   "v1": {
+    "alert_rate": 0.905,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 155,
+     "C": 128
+    }
+   }
+  },
+  "blue wins cut 20%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 200
+    }
+   },
+   "v1": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 200
+    }
+   }
+  }
+ },
+ "chosen_and_v1_on_held_out_batches": {
+  "none": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.01,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 0,
+     "C": 2
+    }
+   },
+   "v1": {
+    "alert_rate": 0.01,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 0,
+     "C": 2
+    }
+   }
+  },
+  "gold x1.25": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.235,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 46,
+     "C": 2
+    }
+   },
+   "v1": {
+    "alert_rate": 0.235,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 46,
+     "C": 2
+    }
+   }
+  },
+  "gold x1.5": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.97,
+    "batches_where_each_rule_fired": {
+     "A": 153,
+     "B": 161,
+     "C": 2
+    }
+   },
+   "v1": {
+    "alert_rate": 0.97,
+    "batches_where_each_rule_fired": {
+     "A": 153,
+     "B": 161,
+     "C": 2
+    }
+   }
+  },
+  "gold x2": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 200,
+     "B": 200,
+     "C": 2
+    }
+   },
+   "v1": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 200,
+     "B": 200,
+     "C": 2
+    }
+   }
+  },
+  "results flipped 5%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.615,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 123,
+     "C": 7
+    }
+   },
+   "v1": {
+    "alert_rate": 0.615,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 123,
+     "C": 7
+    }
+   }
+  },
+  "results flipped 10%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.995,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 199,
+     "C": 19
+    }
+   },
+   "v1": {
+    "alert_rate": 0.995,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 199,
+     "C": 19
+    }
+   }
+  },
+  "results flipped 20%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 25
+    }
+   },
+   "v1": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 25
+    }
+   }
+  },
+  "blue wins cut 10%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 0.99,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 159,
+     "C": 182
+    }
+   },
+   "v1": {
+    "alert_rate": 0.99,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 159,
+     "C": 182
+    }
+   }
+  },
+  "blue wins cut 20%": {
+   "n400 95% excess 0.02": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 200
+    }
+   },
+   "v1": {
+    "alert_rate": 1.0,
+    "batches_where_each_rule_fired": {
+     "A": 0,
+     "B": 200,
+     "C": 200
+    }
+   }
+  }
+ }
+}

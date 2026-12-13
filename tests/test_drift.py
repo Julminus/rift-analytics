@@ -49,11 +49,11 @@ def test_psi_is_near_zero_for_the_same_distribution_and_large_for_a_shift() -> N
     rng = np.random.default_rng(0)
     ref = rng.normal(size=10_000)
     assert drift.psi(ref, rng.normal(size=2_000)) < 0.02
-    assert drift.psi(ref, rng.normal(1, 1, 2_000)) > drift.PSI_ALERT
+    assert drift.psi(ref, rng.normal(1, 1, 2_000)) > drift.RULES["v1"].psi
     # Discrete values: repeated cut points merge into fewer bins, same data gives exactly 0.
     kills = rng.integers(-3, 4, 5_000).astype(float)
     assert drift.psi(kills, kills) == 0
-    assert drift.psi(kills, kills + 2) > drift.PSI_ALERT
+    assert drift.psi(kills, kills + 2) > drift.RULES["v1"].psi
 
 
 def test_bootstrap_auc_matches_sklearn_on_each_resample() -> None:
@@ -144,21 +144,46 @@ def test_the_alert_rule_at_its_boundaries(
     perf |= {"excess_log_loss": excess, "calibration_in_the_large": citl}
     monkeypatch.setattr(drift, "psi", lambda ref, new: psi)
     monkeypatch.setattr(drift, "performance", lambda *args: perf)
-    r = drift.check(lr, reference, games(drift.MIN_GAMES, seed=7, patch="16.02"))
+    r = drift.check(lr, reference, games(drift.RULES["v1"].min_games, seed=7, patch="16.02"))
     assert sorted({reason[0] for reason in r["reasons"]}) == fired
     assert r["alert"] == bool(fired)
     assert r["verdict"] == ("alert" if fired else "ok")
 
 
-def test_check_needs_min_games_to_alert(fitted: tuple[object, pd.DataFrame]) -> None:
+@pytest.mark.parametrize(("rule", "min_games"), [("v1", 100), ("v2", 400)])
+def test_check_needs_min_games_to_alert(fitted: tuple[object, pd.DataFrame], rule: str, min_games: int) -> None:  # fmt: skip
     lr, reference = fitted
-    batch = games(drift.MIN_GAMES, seed=5, patch="16.02")
+    batch = games(min_games, seed=5, patch="16.02")
     batch["gold_diff_15"] *= 3
-    small = drift.check(lr, reference, batch.iloc[:-1])
+    small = drift.check(lr, reference, batch.iloc[:-1], rule=rule)
     assert small["reasons"]  # reported...
     assert not small["alert"]  # ...but not alerted on
     assert small["verdict"] == "too few games"
+    judged = drift.check(lr, reference, batch, rule=rule)
+    assert judged["alert"]
+    assert judged["rule"] == rule
+
+
+def test_v2_keeps_v1s_thresholds_and_needs_400_games() -> None:
+    assert drift.RULES["v2"] == drift.RULES["v1"]._replace(min_games=400)
+
+
+def test_a_rule_judges_on_its_own_alpha(fitted: tuple[object, pd.DataFrame], monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    lr, reference = fitted
+    at = {0.05: (0.05, 0.01, 0.09), 0.025: (0.05, -0.01, 0.11)}  # B fires only at 95%
+    neutral = dict.fromkeys(("log_loss", "brier", "roc_auc", "calibration_in_the_large"), NEUTRAL)
+    monkeypatch.setattr(drift, "psi", lambda ref, new: 0.0)
+    monkeypatch.setattr(
+        drift,
+        "performance",
+        lambda *a: neutral | {"excess_log_loss": at[a[4] if len(a) > 4 else 0.05]},
+    )
+    monkeypatch.setitem(drift.RULES, "strict", drift.RULES["v1"]._replace(alpha=0.025))
+    batch = games(100, seed=7, patch="16.02")
     assert drift.check(lr, reference, batch)["alert"]
+    strict = drift.check(lr, reference, batch, rule="strict")
+    assert not strict["alert"]
+    assert strict["performance"]["excess_log_loss"]["ci95"] == [0.01, 0.09]  # report stays 95%
 
 
 def test_split_never_puts_a_training_game_in_the_batch() -> None:
@@ -247,10 +272,16 @@ def test_drift_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: 
     assert cli.main(args) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["verdict"] == "ok"
-    assert report["games"] > drift.MIN_GAMES
+    assert report["games"] > drift.RULES["v2"].min_games
     assert cli.main([*args, "--since", "2024-05-20", "--until", "2024-05-21"]) == 4
     assert json.loads(capsys.readouterr().out)["verdict"] == "too few games"
-    monkeypatch.setattr(drift, "PSI_ALERT", 0.0)  # every feature drifts
+    assert (
+        cli.main([*args, "--patch", "14.10", "--rule", "v2"]) == 4
+    )  # 180 games: v1 judges, v2 not
+    assert json.loads(capsys.readouterr().out)["rule"] == "v2"
+    assert cli.main([*args, "--rule", "v2"]) == 0  # 713 games: enough for v2 too
+    assert json.loads(capsys.readouterr().out)["rule"] == "v2"
+    monkeypatch.setitem(drift.RULES, "v1", drift.RULES["v1"]._replace(psi=0.0))  # all drift
     assert cli.main([*args, "--patch", "14.10"]) == 3
     assert json.loads(capsys.readouterr().out)["alert"]
     assert cli.main([*args, "--patch", "14.01"]) == 1  # a training patch only
@@ -308,3 +339,35 @@ def test_the_measurement_script_breaks_exactly_what_it_says() -> None:
     assert (gold["gold_diff_15"] == 1.5 * batch["gold_diff_15"]).all()
     assert gold.drop(columns="gold_diff_15").equals(batch.drop(columns="gold_diff_15"))
     assert s.BREAKS["none"](batch, rng) is batch
+
+
+def test_the_s18h_selection_is_the_pre_registered_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib
+
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "scripts"))
+    s = importlib.import_module("drift_s18h")
+    assert len(s.GRID) == 16
+    names = list(s.GRID)
+    ok = {k: {"false_alarms": 0.06, "power": 0.9} for k in names}  # every rule misses...
+    assert s.choose(ok | {names[0]: {"false_alarms": 0.05, "power": 0.5}}) == (names[0], False)
+    with pytest.raises(SystemExit):
+        s.choose(ok)  # ...and nothing keeps false alarms down
+    both = {"false_alarms": 0.05, "power": 0.8}
+    # The smallest batch wins, even against a better rule on bigger batches.
+    pick = ok | {names[3]: both, names[4]: {"false_alarms": 0.0, "power": 1.0}}
+    assert s.choose(pick) == (names[3], True)
+    # Same batch size: fewer false alarms, then more power, then nearer v1.
+    assert s.choose(ok | {names[0]: both, names[1]: both | {"false_alarms": 0.04}}) == (names[1], True)  # fmt: skip
+    assert s.choose(ok | {names[0]: both, names[1]: both | {"power": 0.81}}) == (names[1], True)  # fmt: skip
+    assert s.choose(ok | {names[0]: both, names[1]: both}) == (names[0], True)
+
+
+def test_a_smaller_alpha_widens_the_same_resamples_intervals() -> None:
+    b = games(300, seed=11)
+    y, p = b["blue_win"].to_numpy(float), np.full(300, 0.55)
+    p[::2] = 0.4
+    wide, narrow = drift.performance(y, p, alpha=0.025), drift.performance(y, p)
+    for k, (v, lo, hi) in narrow.items():
+        assert wide[k][0] == v
+        assert wide[k][1] <= lo <= hi <= wide[k][2]
+    assert drift.performance(y, p, alpha=0.05) == narrow

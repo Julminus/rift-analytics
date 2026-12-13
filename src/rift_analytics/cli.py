@@ -74,7 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reference, batch = drift.split(
                 games, meta["trained_on_patches"], args.patch, args.since, args.until
             )
-            found = drift.check(joblib.load(args.model), reference, batch)
+            found = drift.check(joblib.load(args.model), reference, batch, rule=args.rule)
             print(json.dumps(found, indent=2))
             if found["alert"]:
                 return 3
@@ -157,7 +157,8 @@ def _parser() -> argparse.ArgumentParser:
         "drift",
         help="check newer games for drift; exit 3 on an alert, 4 if too few (needs [model])",
         description="Feature and performance drift of a batch of games against the model's "
-        "training patches, with the alert rule of docs/prereg-s18f-drift.md. Prints a JSON "
+        "training patches, with a pre-registered alert rule (v1: docs/prereg-s18f-drift.md, v2: "
+        "docs/prereg-s18h-drift-2025.md). Prints a JSON "
         "report; exits 3 when it alerts and 4 when the batch is too small to judge. The batch "
         "is every game outside the training patches, narrowed by --patch, --since and --until.",
     )
@@ -171,6 +172,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--since", help="only games on or after this date (YYYY-MM-DD)")
     p.add_argument("--until", help="only games before this date (YYYY-MM-DD)")
     p.add_argument("--csv", type=Path, nargs="+", help="read these CSVs instead of the database")
+    p.add_argument(
+        "--rule",
+        choices=["v1", "v2"],
+        default="v1",
+        help="alert rule: v1 (S18f, default) or v2 (S18h: fewer false alarms, needs more games)",
+    )
     p.add_argument("--database-url", help=url_help)
 
     p = sub.add_parser("serve", help="run the GraphQL API (needs [api]); /graphql and /health")

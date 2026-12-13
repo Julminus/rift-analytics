@@ -150,10 +150,10 @@ def main() -> None:
     res = {
         "prereg": "docs/prereg-s18f-drift.md",
         "rule": {
-            "psi_alert": drift.PSI_ALERT,
-            "excess_log_loss_alert": drift.EXCESS_LOG_LOSS_ALERT,
-            "calibration_in_the_large_alert": drift.CITL_ALERT,
-            "min_games": drift.MIN_GAMES,
+            "psi_alert": drift.RULES["v1"].psi,
+            "excess_log_loss_alert": drift.RULES["v1"].excess_log_loss,
+            "calibration_in_the_large_alert": drift.RULES["v1"].citl,
+            "min_games": drift.RULES["v1"].min_games,
             "bootstrap": drift.BOOTSTRAP,
             "seed": drift.SEED,
         },
