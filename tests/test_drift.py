@@ -77,6 +77,12 @@ def test_performance_of_a_calibrated_model() -> None:
     # Calibrated: no excess log loss and no bias, whatever the predictions' spread.
     assert perf["excess_log_loss"][1] < 0 < perf["excess_log_loss"][2]
     assert perf["calibration_in_the_large"][1] < 0 < perf["calibration_in_the_large"][2]
+    # Drawn in chunks, the resamples are the ones a single draw makes (250: not a multiple).
+    y, p = y[:200], p[:200]
+    idx = np.random.default_rng(drift.SEED).integers(0, 200, (250, 200))
+    one_shot = (y[idx] - p[idx]).mean(axis=1)
+    lo, hi = np.percentile(one_shot, [2.5, 97.5])
+    assert drift.performance(y, p, bootstrap=250)["calibration_in_the_large"][1:] == pytest.approx((lo, hi))  # fmt: skip
     one_result = drift.performance(np.ones(50), p[:50], bootstrap=50)
     assert all(np.isnan(v) for v in one_result["roc_auc"])
 
@@ -202,6 +208,10 @@ def test_games_from_csv_drops_a_game_a_later_file_breaks(tmp_path: Path) -> None
     got = model.games_from_csv([path, later])
     assert gone not in set(got["gameid"])
     assert len(got) == len(model.games_from_csv([path])) - 1
+    # A later file that marks a game partial removes it too: its copy replaces the earlier one.
+    raw.loc[raw["gameid"] == gone, "datacompleteness"] = "partial"
+    raw.to_csv(later, index=False)
+    assert gone not in set(model.games_from_csv([path, later])["gameid"])
 
 
 @pytest.mark.postgres

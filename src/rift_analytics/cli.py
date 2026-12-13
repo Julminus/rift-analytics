@@ -155,7 +155,7 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "drift",
-        help="has the model drifted on newer games? exit 3: alert, 4: too few games",
+        help="check newer games for drift; exit 3 on an alert, 4 if too few (needs [model])",
         description="Feature and performance drift of a batch of games against the model's "
         "training patches, with the alert rule of docs/prereg-s18f-drift.md. Prints a JSON "
         "report; exits 3 when it alerts and 4 when the batch is too small to judge. The batch "
