@@ -5,7 +5,7 @@ export MSYS_NO_PATHCONV := 1
 YEAR ?= 2026
 DATA ?= data/raw/$(YEAR)_LoL_esports_match_data_from_OraclesElixir.csv
 
-.PHONY: help setup db lint format typecheck test fetch fixture migrate load run query notebook train serve stack loadtest docker measure clean
+.PHONY: help setup db lint format typecheck test fetch fixture migrate load run query notebook train drift serve stack loadtest docker measure clean
 
 help:
 	@echo "setup      install deps (+ pre-commit hooks)"
@@ -22,6 +22,7 @@ help:
 	@echo "query      run Q=side_win_rates (or another file in src/rift_analytics/sql/)"
 	@echo "notebook   re-run notebooks/eda.ipynb on what is loaded"
 	@echo "train      fit the 15-minute win-probability models; MLflow in mlruns.db, model in models/"
+	@echo "drift      check models/win15.joblib on the games outside its training patches (exit 3 = alert)"
 	@echo "serve      the GraphQL API at http://127.0.0.1:8000/graphql (explorer in a browser)"
 	@echo "stack      everything in Docker: Postgres, MLflow (:5000), the API (:8000), on a synthetic"
 	@echo "           file, or on FILE=<a CSV in data/raw/> (use a fresh database for real data)"
@@ -73,6 +74,9 @@ notebook:
 
 train:
 	uv run rift-analytics train --json docs/results/model-s15.json
+
+drift:
+	uv run rift-analytics drift
 
 serve:
 	uv run rift-analytics serve

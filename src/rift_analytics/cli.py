@@ -55,6 +55,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 json.dumps({"test_games": trained.test_games, "chosen": trained.chosen, **scores})
             )
+        elif args.command == "drift":
+            try:
+                import joblib
+
+                from rift_analytics import drift, model
+            except ImportError as exc:
+                print(f"error: {exc} (drift needs the [model] extra: `uv sync`)", file=sys.stderr)
+                return 1
+
+            meta = json.loads(args.model.with_suffix(".json").read_text(encoding="utf-8"))
+            if args.csv:
+                games = model.games_from_csv(args.csv)
+            else:
+                games = model.load_games(db.engine(args.database_url))
+            reference, batch = drift.split(
+                games, meta["trained_on_patches"], args.patch, args.since, args.until
+            )
+            found = drift.check(joblib.load(args.model), reference, batch)
+            print(json.dumps(found, indent=2))
+            if found["alert"]:
+                return 3
         elif args.command == "serve":
             try:
                 import uvicorn
@@ -126,6 +147,26 @@ def _parser() -> argparse.ArgumentParser:
         help="MLflow tracking URI (default: sqlite:///mlruns.db, here)",
     )
     p.add_argument("--json", type=Path, help="also write the full result (calibration too)")
+    p.add_argument("--database-url", help=url_help)
+
+    p = sub.add_parser(
+        "drift",
+        help="has the model drifted on newer games? exit 3 on an alert (needs [model])",
+        description="Feature and performance drift of a batch of games against the model's "
+        "training patches, with the alert rule of docs/prereg-s18f-drift.md. Prints a JSON "
+        "report; exits 3 when it alerts. The batch is every game outside the training "
+        "patches, narrowed by --patch, --since and --until.",
+    )
+    p.add_argument(
+        "--model",
+        type=Path,
+        default=Path("models/win15.joblib"),
+        help="default models/win15.joblib; the .json beside it names its training patches",
+    )
+    p.add_argument("--patch", nargs="+", help="only these patches")
+    p.add_argument("--since", help="only games on or after this date (YYYY-MM-DD)")
+    p.add_argument("--until", help="only games before this date (YYYY-MM-DD)")
+    p.add_argument("--csv", type=Path, nargs="+", help="read these CSVs instead of the database")
     p.add_argument("--database-url", help=url_help)
 
     p = sub.add_parser("serve", help="run the GraphQL API (needs [api]); /graphql and /health")

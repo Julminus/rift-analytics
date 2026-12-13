@@ -1,0 +1,158 @@
+"""Is the model still right on new games? Feature and performance drift against the window it
+was trained on, with the alert rule pre-registered in docs/prereg-s18f-drift.md.
+
+- Feature drift: the population stability index (PSI) of each model feature, the batch
+  against the training window, in 10 bins cut at the training window's deciles.
+- Performance: log loss, Brier score, ROC AUC, calibration-in-the-large (observed win rate
+  minus mean prediction) and excess log loss (log loss minus the log loss the model expects
+  from its own predictions, which is 0 for a calibrated model whatever the mix of games), each
+  with a 95% bootstrap interval over games.
+- Alert, on a batch of at least MIN_GAMES games, when any of:
+  A. a feature's PSI >= PSI_ALERT;
+  B. excess log loss >= EXCESS_LOG_LOSS_ALERT and its interval is above 0;
+  C. |calibration-in-the-large| >= CITL_ALERT and its interval excludes 0.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import roc_auc_score
+
+from rift_analytics.model import FEATURES
+
+PSI_ALERT = 0.25
+EXCESS_LOG_LOSS_ALERT = 0.02
+CITL_ALERT = 0.05
+MIN_GAMES = 100
+BOOTSTRAP = 1_000
+SEED = 18
+
+
+def split(
+    games: pd.DataFrame,
+    trained_on: list[str],
+    patches: list[str] | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(reference, batch): the games of the model's training patches, and the games asked for
+    (patches, and dates from `since` up to but not including `until`; all by default),
+    never a game of a training patch."""
+    in_training = games["patch"].isin(trained_on).to_numpy(bool)
+    keep = ~in_training
+    if patches:
+        keep &= games["patch"].isin(patches).to_numpy(bool)
+    if since:
+        keep &= (games["game_date"] >= pd.Timestamp(since)).to_numpy(bool)
+    if until:
+        keep &= (games["game_date"] < pd.Timestamp(until)).to_numpy(bool)
+    reference, batch = games[in_training], games[keep]
+    if reference.empty:
+        raise ValueError("none of the model's training patches is loaded; load its season too")
+    if batch.empty:
+        raise ValueError("no game outside the model's training patches matches the batch")
+    return reference.reset_index(drop=True), batch.reset_index(drop=True)
+
+
+def psi(reference: np.ndarray, batch: np.ndarray, bins: int = 10) -> float:
+    """Population stability index, in bins cut at the reference's quantiles (repeated cut
+    points merged, so a discrete feature gets fewer bins); shares floored at 0.0001."""
+    edges = np.unique(np.quantile(reference, np.linspace(0, 1, bins + 1)[1:-1]))
+
+    def shares(x: np.ndarray) -> np.ndarray:
+        counts = np.bincount(np.searchsorted(edges, x, side="right"), minlength=len(edges) + 1)
+        return np.maximum(counts / len(x), 1e-4)
+
+    ref, new = shares(reference), shares(batch)
+    return float(np.sum((new - ref) * np.log(new / ref)))
+
+
+def _per_game(y: np.ndarray, p: np.ndarray) -> dict[str, np.ndarray]:
+    p = np.clip(p, 1e-6, 1 - 1e-6)  # as model.evaluate, so 0 or 1 can't give inf
+    loss = -(y * np.log(p) + (1 - y) * np.log(1 - p))
+    expected = -(p * np.log(p) + (1 - p) * np.log(1 - p))
+    return {
+        "log_loss": loss,
+        "brier": (p - y) ** 2,
+        "calibration_in_the_large": y - p,
+        "excess_log_loss": loss - expected,
+    }
+
+
+def _auc(weights: np.ndarray, y: np.ndarray, p: np.ndarray) -> np.ndarray:
+    """ROC AUC of each bootstrap resample (a row of `weights`: how often each game was drawn),
+    ties counted half, without materializing the resamples."""
+    order = np.argsort(p, kind="stable")
+    w, ys, ps = weights[:, order], y[order], p[order]
+    starts = np.flatnonzero(np.r_[True, np.diff(ps) > 0])  # one group per distinct prediction
+    pos = np.add.reduceat(w * ys, starts, axis=1)
+    neg = np.add.reduceat(w * (1 - ys), starts, axis=1)
+    below = np.cumsum(neg, axis=1) - neg  # losses predicted lower than this group
+    with np.errstate(invalid="ignore", divide="ignore"):  # a resample with one result: nan
+        return np.asarray((pos * (below + neg / 2)).sum(1) / (pos.sum(1) * neg.sum(1)))
+
+
+def performance(
+    y: np.ndarray, p: np.ndarray, bootstrap: int = BOOTSTRAP, seed: int = SEED
+) -> dict[str, tuple[float, float, float]]:
+    """Each metric as (value, 2.5th, 97.5th percentile of `bootstrap` resamples of games)."""
+    n = len(y)
+    idx = np.random.default_rng(seed).integers(0, n, (bootstrap, n))
+    flat = (idx + n * np.arange(bootstrap)[:, None]).ravel()  # resample i's draws, offset i * n
+    weights = np.bincount(flat, minlength=bootstrap * n).reshape(bootstrap, n)  # draws per game
+    out = {}
+    for name, v in _per_game(y, p).items():
+        lo, hi = np.percentile(weights @ v / n, [2.5, 97.5])
+        out[name] = (float(v.mean()), float(lo), float(hi))
+    auc = float(roc_auc_score(y, p)) if len(set(y)) == 2 else float("nan")
+    lo, hi = (auc, auc) if np.isnan(auc) else np.nanpercentile(_auc(weights, y, p), [2.5, 97.5])
+    out["roc_auc"] = (auc, float(lo), float(hi))
+    return out
+
+
+def check(
+    model: Any,
+    reference: pd.DataFrame,
+    batch: pd.DataFrame,
+    bootstrap: int = BOOTSTRAP,
+    seed: int = SEED,
+) -> dict[str, Any]:
+    """The drift report for one batch; `alert` is the pre-registered rule."""
+    x = list(FEATURES)
+    y = batch["blue_win"].to_numpy(float)
+    perf = performance(y, model.predict_proba(batch[x])[:, 1], bootstrap, seed)
+    ref_y = reference["blue_win"].to_numpy(float)
+    ref_p = model.predict_proba(reference[x])[:, 1]
+    psis = {f: psi(reference[f].to_numpy(float), batch[f].to_numpy(float)) for f in FEATURES}
+
+    reasons = [f"A: {f} PSI {v:.3f} >= {PSI_ALERT}" for f, v in psis.items() if v >= PSI_ALERT]
+    value, lo, hi = perf["excess_log_loss"]
+    if value >= EXCESS_LOG_LOSS_ALERT and lo > 0:
+        reasons.append(f"B: excess log loss {value:.4f} (interval {lo:.4f} to {hi:.4f})")
+    value, lo, hi = perf["calibration_in_the_large"]
+    if abs(value) >= CITL_ALERT and (lo > 0 or hi < 0):
+        reasons.append(f"C: calibration-in-the-large {value:+.4f} ({lo:+.4f} to {hi:+.4f})")
+    enough = len(batch) >= MIN_GAMES
+    return {
+        "games": len(batch),
+        "reference_games": len(reference),
+        "verdict": ("alert" if reasons else "ok") if enough else "too few games",
+        "alert": enough and bool(reasons),
+        "reasons": reasons,
+        "feature_psi": {f: round(v, 4) for f, v in psis.items()},
+        "performance": {
+            k: {"value": _r(v), "ci95": [_r(lo), _r(hi)]} for k, (v, lo, hi) in perf.items()
+        },
+        "reference_performance": {
+            **{k: _r(float(v.mean())) for k, v in _per_game(ref_y, ref_p).items()},
+            "roc_auc": _r(float(roc_auc_score(ref_y, ref_p))),
+        },
+        "blue_win_rate": _r(float(y.mean())),
+    }
+
+
+def _r(v: float) -> float | None:
+    return None if np.isnan(v) else round(v, 4)  # nan (AUC of a one-result batch) -> null

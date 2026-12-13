@@ -1,0 +1,238 @@
+"""The drift check (rift_analytics.drift) and the `drift` command, on synthetic games."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import pytest
+from sklearn.metrics import roc_auc_score
+from sqlalchemy import Engine
+
+from rift_analytics import cli, drift, etl, model
+from rift_analytics.fixture import write_csv
+
+
+def games(n: int, seed: int, patch: str = "16.01", start: str = "2026-01-01") -> pd.DataFrame:
+    """Games whose result follows a known logistic model of the four features."""
+    rng = np.random.default_rng(seed)
+    gold = rng.normal(0, 2_500, n)
+    x = {
+        "gold_diff_15": gold,
+        "xp_diff_15": 0.6 * gold + rng.normal(0, 1_500, n),
+        "cs_diff_15": gold / 40 + rng.normal(0, 15, n),
+        "kill_diff_15": np.round(gold / 800 + rng.normal(0, 1.5, n)),
+    }
+    p = 1 / (1 + np.exp(-(0.15 + 0.0006 * gold)))
+    return pd.DataFrame(
+        {
+            "gameid": [f"{patch}-{seed}-{i}" for i in range(n)],
+            "game_date": pd.Timestamp(start) + pd.to_timedelta(np.arange(n) % 28, unit="D"),
+            "patch": patch,
+            **x,
+            "blue_win": (rng.random(n) < p).astype(int),
+        }
+    )
+
+
+@pytest.fixture(scope="module")
+def fitted() -> tuple[object, pd.DataFrame]:
+    reference = games(4_000, seed=1)
+    lr = model.make_models()["logistic_regression"]
+    return lr.fit(reference[list(model.FEATURES)], reference["blue_win"]), reference
+
+
+def test_psi_is_near_zero_for_the_same_distribution_and_large_for_a_shift() -> None:
+    rng = np.random.default_rng(0)
+    ref = rng.normal(size=10_000)
+    assert drift.psi(ref, rng.normal(size=2_000)) < 0.02
+    assert drift.psi(ref, rng.normal(1, 1, 2_000)) > drift.PSI_ALERT
+    # Discrete values: repeated cut points merge into fewer bins, same data gives exactly 0.
+    kills = rng.integers(-3, 4, 5_000).astype(float)
+    assert drift.psi(kills, kills) == 0
+    assert drift.psi(kills, kills + 2) > drift.PSI_ALERT
+
+
+def test_bootstrap_auc_matches_sklearn_on_each_resample() -> None:
+    rng = np.random.default_rng(3)
+    y = rng.integers(0, 2, 60).astype(float)
+    p = np.round(rng.random(60), 1)  # many ties
+    idx = rng.integers(0, 60, (5, 60))
+    weights = np.stack([np.bincount(row, minlength=60) for row in idx])
+    got = drift._auc(weights, y, p)
+    for row, auc in zip(idx, got, strict=True):
+        assert auc == pytest.approx(roc_auc_score(y[row], p[row]))
+
+
+def test_performance_of_a_calibrated_model() -> None:
+    rng = np.random.default_rng(4)
+    p = rng.uniform(0.05, 0.95, 3_000)
+    y = (rng.random(3_000) < p).astype(float)
+    perf = drift.performance(y, p, bootstrap=300)
+    for value, lo, hi in perf.values():
+        assert lo <= value <= hi
+    # Calibrated: no excess log loss and no bias, whatever the predictions' spread.
+    assert perf["excess_log_loss"][1] < 0 < perf["excess_log_loss"][2]
+    assert perf["calibration_in_the_large"][1] < 0 < perf["calibration_in_the_large"][2]
+    one_result = drift.performance(np.ones(50), p[:50], bootstrap=50)
+    assert all(np.isnan(v) for v in one_result["roc_auc"])
+
+
+def test_check_passes_new_games_from_the_same_model(fitted: tuple[object, pd.DataFrame]) -> None:
+    lr, reference = fitted
+    r = drift.check(lr, reference, games(1_000, seed=2, patch="16.02"))
+    assert r["verdict"] == "ok"
+    assert not r["alert"]
+    assert r["reasons"] == []
+    assert r["reference_performance"]["excess_log_loss"] == pytest.approx(0, abs=0.002)
+    json.dumps(r)  # plain types only
+
+
+def test_check_alerts_on_each_rule(fitted: tuple[object, pd.DataFrame]) -> None:
+    lr, reference = fitted
+    batch = games(1_000, seed=2, patch="16.02")
+    gold = drift.check(lr, reference, batch.assign(gold_diff_15=batch["gold_diff_15"] * 3))
+    assert gold["alert"]
+    assert {r[0] for r in gold["reasons"]} >= {"A", "B"}
+    flipped = batch.assign(blue_win=np.where(np.arange(1_000) % 4 == 0, 1 - batch["blue_win"], batch["blue_win"]))  # fmt: skip
+    assert [r[0] for r in drift.check(lr, reference, flipped)["reasons"]] == ["B"]
+    wins = batch["blue_win"].to_numpy() == 1
+    cut = batch.assign(blue_win=np.where(wins & (np.arange(1_000) % 3 == 0), 0, batch["blue_win"]))
+    assert "C" in {r[0] for r in drift.check(lr, reference, cut)["reasons"]}
+
+
+def test_check_needs_min_games_to_alert(fitted: tuple[object, pd.DataFrame]) -> None:
+    lr, reference = fitted
+    batch = games(drift.MIN_GAMES, seed=5, patch="16.02")
+    batch["gold_diff_15"] *= 3
+    small = drift.check(lr, reference, batch.iloc[:-1])
+    assert small["reasons"]  # reported...
+    assert not small["alert"]  # ...but not alerted on
+    assert small["verdict"] == "too few games"
+    assert drift.check(lr, reference, batch)["alert"]
+
+
+def test_split_never_puts_a_training_game_in_the_batch() -> None:
+    g = pd.concat(games(30, i, f"16.0{i}", f"2026-0{i}-01") for i in (1, 2, 3))
+    ref, batch = drift.split(g, ["16.01"])
+    assert set(ref["patch"]) == {"16.01"}
+    assert set(batch["patch"]) == {"16.02", "16.03"}
+    _, batch = drift.split(g, ["16.01"], patches=["16.03"])
+    assert set(batch["patch"]) == {"16.03"}
+    _, batch = drift.split(g, ["16.01"], since="2026-01-15", until="2026-03-01")
+    assert set(batch["patch"]) == {"16.02"}  # 16.01's late games stay out
+    with pytest.raises(ValueError, match="training patches is loaded"):
+        drift.split(g, ["15.24"])
+    with pytest.raises(ValueError, match="no game outside"):
+        drift.split(g, ["16.01"], patches=["16.01"])
+
+
+def test_games_from_csv_matches_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "games.csv"
+    write_csv(path, 60, seed=32)
+    raw = pd.read_csv(path)
+    teams = raw[(raw["position"] == "team") & (raw["datacompleteness"] == "complete")]
+    blue = teams[teams["side"] == "Blue"].set_index("gameid")
+    red = teams[teams["side"] == "Red"].set_index("gameid")
+    got = model.games_from_csv([path]).set_index("gameid")
+    assert set(got.index) == set(blue.index)
+    blue, red = blue.loc[got.index], red.loc[got.index]
+    assert (got["gold_diff_15"] == blue["golddiffat15"]).all()
+    assert (got["kill_diff_15"] == blue["killsat15"] - red["killsat15"]).all()
+    assert (got["blue_win"] == blue["result"]).all()
+    assert got["game_date"].is_monotonic_increasing
+    # A game in two files is read once.
+    pd.testing.assert_frame_equal(model.games_from_csv([path, path]), got.reset_index())
+
+
+@pytest.mark.postgres
+def test_games_from_csv_equals_load_games(pg: Engine, tmp_path: Path) -> None:
+    path = tmp_path / "games.csv"
+    write_csv(path, 200, seed=33)
+    etl.load(pg, etl.prepare(etl.read_csv(path)))
+    # Re-sorted alike: Postgres may order gameids of the same minute by another collation.
+    from_db, from_csv = (
+        g.sort_values(["game_date", "gameid"]).reset_index(drop=True)
+        for g in (model.load_games(pg), model.games_from_csv([path]))
+    )
+    pd.testing.assert_frame_equal(from_csv, from_db, check_dtype=False)
+
+
+def _model_on_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    csv = tmp_path / "f.csv"
+    write_csv(csv, 2_000, seed=14)
+    g = model.games_from_csv([csv])
+    trained_on = sorted(g["patch"].unique())[:6]
+    train = g[g["patch"].isin(trained_on)]
+    lr = model.make_models()["logistic_regression"].fit(train[list(model.FEATURES)], train["blue_win"])  # fmt: skip
+    path = tmp_path / "m" / "win15.joblib"
+    path.parent.mkdir()
+    joblib.dump(lr, path)
+    path.with_suffix(".json").write_text(json.dumps({"trained_on_patches": trained_on}))
+    return path, csv
+
+
+def test_drift_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    path, csv = _model_on_fixture(tmp_path)
+    args = ["drift", "--model", str(path), "--csv", str(csv)]
+    assert cli.main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["verdict"] == "ok"
+    assert report["games"] > drift.MIN_GAMES
+    monkeypatch.setattr(drift, "PSI_ALERT", 0.0)  # every feature drifts
+    assert cli.main([*args, "--patch", "14.10"]) == 3
+    assert json.loads(capsys.readouterr().out)["alert"]
+    assert cli.main([*args, "--patch", "14.01"]) == 1  # a training patch only
+    assert "no game outside" in capsys.readouterr().err
+
+
+def test_drift_without_a_model_explains(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    assert cli.main(["drift", "--model", str(tmp_path / "none.joblib"), "--csv", "x.csv"]) == 1
+    assert "none.json" in capsys.readouterr().err
+
+
+@pytest.mark.postgres
+def test_drift_command_on_the_database(pg: Engine, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    path, csv = _model_on_fixture(tmp_path)
+    etl.load(pg, etl.prepare(etl.read_csv(csv)))
+    url = pg.url.render_as_string(hide_password=False)
+    assert cli.main(["drift", "--model", str(path), "--database-url", url]) == 0
+    assert json.loads(capsys.readouterr().out)["verdict"] == "ok"
+
+
+def test_drift_without_the_extra_explains(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+    import sys
+
+    import rift_analytics
+
+    monkeypatch.delattr(rift_analytics, "drift", raising=False)
+    monkeypatch.setitem(sys.modules, "rift_analytics.drift", None)
+    assert cli.main(["drift"]) == 1
+    assert "drift needs the [model] extra" in capsys.readouterr().err
+
+
+def test_the_measurement_script_breaks_exactly_what_it_says() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "drift_s18f", Path(__file__).parents[1] / "scripts" / "drift_s18f.py"
+    )
+    assert spec
+    assert spec.loader
+    s = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(s)
+    batch = games(300, seed=6, patch="16.02")
+    rng = np.random.default_rng(0)
+    flipped = s.flip_results(0.1)(batch, rng)
+    assert (flipped["blue_win"] != batch["blue_win"]).sum() == 30
+    cut = s.cut_blue_wins(0.2)(batch, rng)
+    changed = cut["blue_win"] != batch["blue_win"]
+    assert changed.sum() == round(0.2 * batch["blue_win"].sum())
+    assert (batch.loc[changed, "blue_win"] == 1).all()  # only wins become losses
+    gold = s.scale_gold(1.5)(batch, rng)
+    assert (gold["gold_diff_15"] == 1.5 * batch["gold_diff_15"]).all()
+    assert gold.drop(columns="gold_diff_15").equals(batch.drop(columns="gold_diff_15"))
+    assert s.BREAKS["none"](batch, rng) is batch

@@ -24,6 +24,7 @@ stays team-blind on purpose (MODEL_CARD.md says why).
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -38,7 +39,8 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sqlalchemy import Engine, text
 
-from rift_analytics import elo
+from rift_analytics import elo, etl
+from rift_analytics.schema import FACT_GAME_METRICS
 
 FEATURES = ("gold_diff_15", "xp_diff_15", "cs_diff_15", "kill_diff_15")
 ELO_FEATURES = (*FEATURES, "elo_diff")
@@ -73,6 +75,32 @@ def load_games(engine: Engine) -> pd.DataFrame:
         df = pd.read_sql_query(text(GAMES_SQL), conn)
     df[list(FEATURES)] = df[list(FEATURES)].astype(float)
     return df
+
+
+def games_from_csv(paths: Sequence[Path]) -> pd.DataFrame:
+    """The rows `load_games` returns once these files are loaded, read from the CSVs with no
+    database: the loader's checks and integer conversion; a game in two files comes from the
+    later one."""
+    teams = pd.concat([etl.prepare(etl.read_csv(p)).games for p in paths])
+    teams = teams.drop_duplicates(["gameid", "side"], keep="last")
+    blue = teams[teams["side"].eq("Blue") & teams["datacompleteness"].eq("complete")]
+    blue, red = blue.set_index("gameid"), teams[teams["side"].eq("Red")].set_index("gameid")
+    b, r = etl._convert(blue, FACT_GAME_METRICS), etl._convert(red, FACT_GAME_METRICS)
+    games = pd.DataFrame(
+        {
+            "game_date": blue["date"],
+            "patch": blue["patch"],
+            "gold_diff_15": b["golddiffat15"],
+            "xp_diff_15": b["xpdiffat15"],
+            "cs_diff_15": b["csdiffat15"],
+            "kill_diff_15": b["killsat15"] - r["killsat15"].reindex(b.index),
+            "blue_win": b["result"],
+        }
+    ).dropna(subset=[*FEATURES, "blue_win"])
+    games[list(FEATURES)] = games[list(FEATURES)].astype(float)
+    games["blue_win"] = games["blue_win"].astype(int)
+    games = games.rename_axis("gameid").reset_index()
+    return games.sort_values(["game_date", "gameid"], kind="stable").reset_index(drop=True)
 
 
 @dataclass
