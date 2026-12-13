@@ -10,7 +10,8 @@ with games_per_patch as (
     group by patch_key
 ),
 picks as (
-    select f.patch_key, p.champion_key, count(*) as picks, sum(p.result::int) as wins
+    select f.patch_key, p.champion_key, count(*) as picks, sum(p.result::int) as wins,
+           count(p.result) as decided  -- picks with a result: the win rate's denominator
     from fact_player_game as p
     join fact_game as f using (gameid, side)
     group by f.patch_key, p.champion_key
@@ -30,6 +31,7 @@ stats as (
     select patch_key, champion_key,
            coalesce(picks.picks, 0) as picks,
            coalesce(picks.wins, 0) as wins,
+           coalesce(picks.decided, 0) as decided,
            coalesce(bans.bans, 0) as bans
     from picks
     full join bans using (patch_key, champion_key)
@@ -43,7 +45,7 @@ select
     round(s.picks::numeric / g.games, 4) as pick_rate,
     round(s.bans::numeric / g.games, 4) as ban_rate,
     round((s.picks + s.bans)::numeric / g.games, 4) as presence,
-    round(s.wins::numeric / nullif(s.picks, 0), 4) as win_rate,  -- null if never picked
+    round(s.wins::numeric / nullif(s.decided, 0), 4) as win_rate,  -- null if never picked
     rank() over (partition by s.patch_key order by s.picks + s.bans desc) as presence_rank
 from stats as s
 join games_per_patch as g using (patch_key)

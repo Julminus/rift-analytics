@@ -141,7 +141,7 @@ type ChampionStat {
   pickRate: Float!
   banRate: Float!
   presence: Float!
-  "Null when the champion was never picked."
+  "Null when the champion was never picked in a game with a result."
   winRate: Float
   presenceRank: Int!
 }

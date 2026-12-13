@@ -42,7 +42,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 179, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 180, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 

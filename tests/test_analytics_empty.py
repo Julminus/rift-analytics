@@ -3,6 +3,7 @@ apart from test_analytics.py, whose module-scoped database the `pg` fixture woul
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -83,3 +84,46 @@ def test_team_edge_cases(pg: Engine, tmp_path: Path) -> None:
             {"n": biggest},
         )
     assert biggest not in set(analytics.run(pg, "team_early_game")["team_name"])
+
+
+@pytest.mark.postgres
+def test_games_without_a_result(pg: Engine, tmp_path: Path) -> None:
+    """A game the source gives no result counts in no rate's denominator (it used to count in
+    side_win_rates' n, so its interval was too narrow, and in gold_lead_win_rate's and
+    comebacks' game counts and champion_patch's win-rate denominator)."""
+    path = tmp_path / "games.csv"
+    write_csv(path, 300, seed=21)
+    raw = pd.read_csv(path, dtype={"patch": str})
+    t = raw[raw["position"] == "team"]
+    behind = list(t.loc[t["golddiffat15"] <= -1500, "gameid"].unique()[:3])
+    other = list(t.loc[~t["gameid"].isin(behind), "gameid"].unique()[:3])
+    raw.loc[raw["gameid"].isin(behind + other), "result"] = pd.NA
+    etl.load(pg, etl.prepare(raw))
+    decided = raw.dropna(subset=["result"]).assign(result=lambda d: d["result"].astype(int))
+    blue = decided[(decided["position"] == "team") & (decided["side"] == "Blue")]
+
+    side = analytics.run(pg, "side_win_rates").set_index("league")
+    for league, rows in [*blue.groupby("league"), ("All leagues", blue)]:
+        n, wins = len(rows), int(rows["result"].sum())
+        assert (side.loc[league, "games"], side.loc[league, "blue_wins"]) == (n, wins)
+        p = wins / n
+        centre = (p + 1.96**2 / (2 * n)) / (1 + 1.96**2 / n)
+        half = 1.96 * math.sqrt(p * (1 - p) / n + 1.96**2 / (4 * n**2)) / (1 + 1.96**2 / n)
+        assert float(side.loc[league, "ci95_low"]) == pytest.approx(centre - half, abs=5e-5)
+
+    lead = analytics.run(pg, "gold_lead_win_rate")
+    decided_teams = decided[decided["position"] == "team"]
+    assert lead["team_games"].sum() == decided_teams["golddiffat15"].notna().sum()
+
+    check_comebacks(analytics.run(pg, "comebacks"), decided)
+
+    champs = analytics.run(pg, "champion_patch").set_index(["patch", "champion_name"])
+    players = raw[raw["position"] != "team"]
+    picks = players.groupby(["patch", "champion"])["result"].agg(["size", "count", "sum"])
+    for key, row in picks.iterrows():
+        got = champs.loc[key]
+        assert got["picks"] == row["size"]  # a pick is a pick, whatever the result
+        if row["count"]:
+            assert float(got["win_rate"]) == pytest.approx(row["sum"] / row["count"], abs=5e-5)
+        else:
+            assert pd.isna(got["win_rate"])

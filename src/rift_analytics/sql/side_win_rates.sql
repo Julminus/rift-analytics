@@ -5,7 +5,7 @@ with blue as (
     select l.league_name, f.result::int as blue_won
     from fact_game as f
     join dim_league as l using (league_key)
-    where f.side = 'Blue'
+    where f.side = 'Blue' and f.result is not null  -- a game without a result has no winner
 ),
 per_group as (
     select
