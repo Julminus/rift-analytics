@@ -173,11 +173,11 @@ def test_a_rule_judges_on_its_own_alpha(fitted: tuple[object, pd.DataFrame], mon
     at = {0.05: (0.05, 0.01, 0.09), 0.025: (0.05, -0.01, 0.11)}  # B fires only at 95%
     neutral = dict.fromkeys(("log_loss", "brier", "roc_auc", "calibration_in_the_large"), NEUTRAL)
     monkeypatch.setattr(drift, "psi", lambda ref, new: 0.0)
-    monkeypatch.setattr(
-        drift,
-        "performance",
-        lambda *a: neutral | {"excess_log_loss": at[a[4] if len(a) > 4 else 0.05]},
-    )
+
+    def perf(y: object, p: object, bootstrap: int = 0, seed: int = 0, alpha: float = 0.05) -> dict[str, object]:  # fmt: skip
+        return neutral | {"excess_log_loss": at[alpha]}
+
+    monkeypatch.setattr(drift, "performance", perf)
     monkeypatch.setitem(drift.RULES, "strict", drift.RULES["v1"]._replace(alpha=0.025))
     batch = games(100, seed=7, patch="16.02")
     assert drift.check(lr, reference, batch)["alert"]
@@ -348,18 +348,21 @@ def test_the_s18h_selection_is_the_pre_registered_one(monkeypatch: pytest.Monkey
     s = importlib.import_module("drift_s18h")
     assert len(s.GRID) == 16
     names = list(s.GRID)
-    ok = {k: {"false_alarms": 0.06, "power": 0.9} for k in names}  # every rule misses...
-    assert s.choose(ok | {names[0]: {"false_alarms": 0.05, "power": 0.5}}) == (names[0], False)
+    miss = {k: {"false_alarms": 0.06, "power": 0.9} for k in names}  # every rule misses...
+    assert s.choose(miss | {names[0]: {"false_alarms": 0.05, "power": 0.5}}) == (names[0], False)
+    weak = {"false_alarms": 0.05, "power": 0.5}
+    fallback = miss | {names[0]: weak, names[5]: weak | {"power": 0.7}, names[9]: weak}
+    assert s.choose(fallback) == (names[5], False)  # the most power, whatever the batch size
     with pytest.raises(SystemExit):
-        s.choose(ok)  # ...and nothing keeps false alarms down
+        s.choose(miss)  # ...and nothing keeps false alarms down
     both = {"false_alarms": 0.05, "power": 0.8}
     # The smallest batch wins, even against a better rule on bigger batches.
-    pick = ok | {names[3]: both, names[4]: {"false_alarms": 0.0, "power": 1.0}}
+    pick = miss | {names[3]: both, names[4]: {"false_alarms": 0.0, "power": 1.0}}
     assert s.choose(pick) == (names[3], True)
     # Same batch size: fewer false alarms, then more power, then nearer v1.
-    assert s.choose(ok | {names[0]: both, names[1]: both | {"false_alarms": 0.04}}) == (names[1], True)  # fmt: skip
-    assert s.choose(ok | {names[0]: both, names[1]: both | {"power": 0.81}}) == (names[1], True)  # fmt: skip
-    assert s.choose(ok | {names[0]: both, names[1]: both}) == (names[0], True)
+    assert s.choose(miss | {names[0]: both, names[1]: both | {"false_alarms": 0.04}}) == (names[1], True)  # fmt: skip
+    assert s.choose(miss | {names[0]: both, names[1]: both | {"power": 0.81}}) == (names[1], True)  # fmt: skip
+    assert s.choose(miss | {names[0]: both, names[1]: both}) == (names[0], True)
 
 
 def test_a_smaller_alpha_widens_the_same_resamples_intervals() -> None:

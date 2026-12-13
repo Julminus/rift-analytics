@@ -88,6 +88,7 @@ def choose(search: dict[str, dict[str, float]]) -> tuple[str, bool]:
     both = [k for k in meets if search[k]["power"] >= TARGET_POWER]
     if both:
         return min(both, key=key), True
+    # Ties on power go to the rule earlier in the grid (not in part 1; the fallback wasn't used).
     fallback = max(meets, key=lambda k: (search[k]["power"], -order.index(k))) if meets else None
     if fallback is None:
         raise SystemExit("no rule in the grid keeps false alarms at or under 5%")
@@ -123,10 +124,9 @@ def main() -> None:
     rule = GRID[chosen]
     print("chosen", chosen, rule, "meets both targets" if met else "MISSES a target")
 
-    # The chosen rule, and v1 for comparison, on the same batches: every break, both pools.
-    compare = {chosen: rule, "v1": drift.RULES["v1"]}
-    on_search = score(model, reference, search_pool, rule.min_games, 18, BREAKS, compare)
-    on_held_out = score(model, reference, test_pool, rule.min_games, 20, BREAKS, compare)
+    # The chosen rule on every break, on the search batches and on the held-out ones.
+    on_search = score(model, reference, search_pool, rule.min_games, 18, BREAKS, {chosen: rule})
+    on_held_out = score(model, reference, test_pool, rule.min_games, 20, BREAKS, {chosen: rule})
     res = {
         "prereg": "docs/prereg-s18h-drift-2025.md",
         "model": args.model.as_posix(),
@@ -148,8 +148,8 @@ def main() -> None:
         "grid": {k: r._asdict() for k, r in GRID.items()},
         "search": search,
         "chosen": {"name": chosen, "rule": rule._asdict(), "meets_both_targets_on_search": met},
-        "chosen_and_v1_on_search_batches": on_search,
-        "chosen_and_v1_on_held_out_batches": on_held_out,
+        "chosen_on_search_batches": {k: v[chosen] for k, v in on_search.items()},
+        "chosen_on_held_out_batches": {k: v[chosen] for k, v in on_held_out.items()},
     }
     args.json.parent.mkdir(parents=True, exist_ok=True)
     args.json.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8", newline="\n")

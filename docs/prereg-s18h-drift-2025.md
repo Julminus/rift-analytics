@@ -138,3 +138,48 @@ and November (109) join 16.22, 16.23 and December as "too few games".
   2026 rates above come from overlapping batches of one season's games, so they are less
   certain than their 200 batches suggest. If the model broke, the next step is to re-train
   on 2025 and say so; that is not part of this registration.
+
+## Part 3. After the first review, still before any 2025 data (post hoc on 2026)
+
+A fresh review of parts 1 and 2 found the 2026 evidence weaker than worded and the 2025
+plan short of a runnable command. Parts 1 and 2 stay as committed; this part corrects them.
+
+**On the 2026 numbers (post hoc):**
+
+- "Never used in the search" is too strong. The grid searched only 16.16–16.17, but S18f's
+  post-hoc sweep of false alarms by batch size, which suggested trying larger minimum
+  batches, used all 2,312 held-out games, 16.18–16.23 included. And S18f had already found
+  16.18 (539 games) and 16.20 (320), most of the held-out pool, "ok" before part 1 was
+  written, so the held-out 1.0% largely repeats a verdict that was known.
+- The held-out power, 97.0%, is not the same signal as the search's 85.5%. On the held-out
+  gold ×1.5 batches PSI (A) fired in 153 of 200 and excess log loss (B) in 161 (80.5%); on
+  the search batches A fired in 2 and B in 171. B alone held up; A was the gain.
+- The Wilson intervals in part 2 treat the 200 batches as independent; they are not (each
+  400-game batch is 29% of the search games and 44% of the held-out ones), so the true
+  uncertainty is wider than those intervals.
+- "An excess whose interval is above 0 is already above 0.03" was seen in these batches, not
+  shown in general. And v2 does change what can alert: a batch of 100 to 399 games, which v1
+  judged, now cannot alert at all.
+- In `choose()`, if the fallback had been needed, ties on power would have gone to the rule
+  earlier in the grid. Part 1 didn't say so; the fallback was not used.
+
+**The 2025 run, as commands** (from the repository root; `<2025>` is
+`data/raw/2025_LoL_esports_match_data_from_OraclesElixir.csv`, `<2026>` the 2026 file; each
+report goes to `docs/results/drift-2025/`, exit code 0 ok, 3 alert, 4 too few games):
+
+```bash
+M="--rule v2 --model models/oe2026/win15.joblib --csv <2025> <2026>"
+uv run rift-analytics drift $M --since 2025-01-01 --until 2026-01-01 > docs/results/drift-2025/season.json
+uv run rift-analytics drift $M --since 2025-MM-01 --until <first day of the next month> > docs/results/drift-2025/month-2025-MM.json   # MM = 01 to 12
+uv run rift-analytics drift $M --patch <name> --until 2026-01-01 > docs/results/drift-2025/patch-<name>.json   # each patch in the 2025 file
+```
+
+**The decision rule, completed:**
+
+- Only B or C counts toward "broke", for the season and for a month alike; a month that
+  alerts only through A is reported as drift in the game and doesn't count toward k.
+- The season and the months are both read, always. If the season alerts through B or C:
+  "broke". Otherwise, if at least k judged months alert through B or C: "part of 2025 broke"
+  (named), whatever A did on the season. Otherwise, if the season alerts through A: "the game
+  moved, the model held". Otherwise: "not shown to break".
+- With 0 or 1 judged months, k = 2 can't be reached, and only the season decides.

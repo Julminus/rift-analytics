@@ -268,8 +268,9 @@ can only run after a batch of games has been played.
 was chosen on 2026 alone while the 2025 file still could not be downloaded
 ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md): the targets, a 16-rule
 grid and the selection rule were committed before the search; the chosen rule and its 2025
-plan before any 2025 game). The search used batches of patches 16.16–16.17 only; 16.18–16.23
-(910 games) were kept for one check of the chosen rule
+plan before any 2025 game). The grid searched batches of patches 16.16–16.17 only; 16.18–16.23
+(910 games) were kept for one check of the chosen rule, though S18f had already judged most
+of them and its post-hoc sweep, which pointed to bigger batches, had used them
 ([`docs/results/drift-s18h.json`](docs/results/drift-s18h.json),
 `scripts/drift_s18h.py`). The grid's pick, **v2, keeps v1's thresholds and judges only
 batches of 400 or more games** (`rift-analytics drift --rule v2`; v1 stays the default and
@@ -282,14 +283,17 @@ reproduces S18f's file byte for byte):
 | Gold ×1.25 / results flipped 5% | 40.5% / 61.5% | 23.5% / 61.5% | reported |
 
 Neither a 97.5% (Bonferroni) interval nor a 0.03 excess threshold helped: the first pushed power
-below 80% at 300 and 400 games, and the second changed no batch at all, because an
-excess whose interval clears 0 on 300+ games is already above 0.03. The power target is met
-with no room to spare on the search games (171 of 200, Wilson interval 80.0% to 89.7%), and
-the held-out batches share 44% of their games with each other, so both columns are less sure
-than 200 batches sound. On 2025 the registered reading is: the whole season alerting through
+below 80% at 300 and 400 games, and the second changed no batch at all: in these batches, an
+excess whose interval cleared 0 on 300+ games was already above 0.03. The power target is met
+with no room to spare on the search games (171 of 200; Wilson interval 80.0% to 89.7% if the
+batches were independent, which they aren't: a batch is 29% of the search games and 44% of
+the held-out ones). The held-out 97% owes its gain to PSI: excess log loss alone caught 80.5%
+there and PSI 76.5%, against 85.5% and 1% on the search batches. v2 also gives up something: a batch
+of 100 to 399 games, which v1 judged, can no longer alert. On 2025 the registered reading is: the whole season alerting through
 excess log loss or calibration means the model broke; through PSI alone, that the game
-moved but the model held; and 2 or 3 alerting months (by how many are judged) that part of
-2025 broke.
+moved but the model held; and 2 or 3 months alerting through excess log loss or calibration
+(by how many are judged) that part of 2025 broke. The commands and output files are in the
+registration's part 3, added after a review and still before any 2025 game.
 
 ## The GraphQL API
 
