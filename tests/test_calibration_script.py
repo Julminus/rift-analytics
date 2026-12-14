@@ -91,3 +91,20 @@ def test_season_results_from_a_file() -> None:
     assert (r["blue"] != r["red"]).all()
     assert set(r["blue_win"]) <= {0, 1}
     assert c.season_results(fixture, "2000-01-01", "2000-01-02").empty
+
+
+def test_each_game_keeps_its_own_cluster_when_elo_reorders() -> None:
+    # Same timestamp, listed out of gameid order: elo_before sorts them the other way.
+    t = pd.Timestamp("2025-01-01")
+    results = pd.DataFrame(
+        {
+            "gameid": ["g2", "g1", "g3"],
+            "game_date": [t, t, t + pd.Timedelta("1h")],
+            "blue": ["a", "c", "a"],
+            "red": ["b", "d", "c"],
+            "blue_win": [1, 0, 1],
+        }
+    )
+    d = c.season_frame(results[["gameid", "blue_win"]], np.full(3, 0.5), results)
+    got = dict(zip(d["gameid"], d["cluster"], strict=True))
+    assert got == {"g2": "a | b", "g1": "c | d", "g3": "a | c"}

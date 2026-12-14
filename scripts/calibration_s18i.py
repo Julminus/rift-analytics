@@ -60,7 +60,9 @@ def season_frame(batch: pd.DataFrame, p: np.ndarray, results: pd.DataFrame) -> p
     """One row per game of `batch`: result, logit(p), Elo difference before the game, whether
     both teams were rated, and its team-pair cluster."""
     p = np.clip(p, 1e-6, 1 - 1e-6)  # as drift.py
-    before = elo.elo_before(results).assign(cluster=pair(results["blue"], results["red"]))
+    # elo_before re-sorts and re-indexes, so the clusters join on gameid, not on position
+    clusters = results[["gameid"]].assign(cluster=pair(results["blue"], results["red"]))
+    before = elo.elo_before(results).merge(clusters, on="gameid", validate="1:1")
     d = (
         batch[["gameid", "blue_win"]]
         .assign(lp=np.log(p / (1 - p)))
