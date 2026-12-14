@@ -216,6 +216,11 @@ uv run rift-analytics drift --model models/win15.joblib --patch 17.01   # exit 0
 uv run rift-analytics drift --since 2027-01-01 --csv data/raw/2027_LoL_esports_match_data_from_OraclesElixir.csv data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
 ```
 
+On the quickstart's synthetic file (`fixture`, default seed 13), `make drift` raises an alert (exit 3)
+although the generator is the same for every patch: a false alarm, of the kind whose rate is
+measured below; with `--seed 14` it reports ok. Read an alert on synthetic data as a demo of the
+output, not as drift.
+
 The batch is every game outside the model's training patches (named in the `win15.json`
 beside it), narrowed by `--patch`, `--since` and `--until`; `--csv` reads files instead of the
 database, and the training season must be among them. It prints a JSON report:
