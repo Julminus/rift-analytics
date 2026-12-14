@@ -44,7 +44,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 186, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 192, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -307,9 +307,12 @@ alerted through PSI alone (0.263); patches are reported, not counted. Post hoc: 
 loss is negative on the season and in every judged month, six of them with the whole
 interval below 0. Negative excess is a calibration error, not "better than expected": it is
 consistent with under-confidence (probabilities too close to 50%), and B, which is
-one-sided, doesn't watch for it. The calibration slope was not measured; a shift in the base
-rate is ruled out (calibration-in-the-large about 0), but a different mix of games could
-produce the same pattern (not tested). Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and
+one-sided, doesn't watch for it. A shift in the base rate is ruled out (calibration-in-the-large
+about 0). A follow-up registered before it ran (S18i,
+[`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md)) measured the
+calibration slope: 1.18 (1.12 to 1.23) on 2025 against 0.96 (0.88 to 1.05) on 2026's held-out
+games, so the model is under-confident on 2025, and the gap persists after a pre-game Elo
+term (0.18 to 0.16, interval above 0): not explained by the mix of teams, as Elo measures it. Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and
 0.010 lower than on 2026's held-out games (0.503, 0.830), inside those games' 95% intervals:
 not distinguishable. The comparison with the training games (0.496, 0.835) is in-sample, and
 the two seasons' games differ (the log loss the model expects from its own probabilities is

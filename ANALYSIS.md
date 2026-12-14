@@ -201,7 +201,9 @@ more than predicted, 16.17 and September 3.5 and 3.6 points less; after looking 
 windows, that is a weak signal, and it is under the rule's 5-point line (the README's
 "Watching for drift" has the full table). On the 2025 season, under a v2 rule registered
 first, it found the model not shown to break; post hoc, its negative excess log loss there is consistent with
-under-confidence (probabilities too close to 50%; calibration slope not measured)
+under-confidence (probabilities too close to 50%), which a follow-up registered first then
+measured: calibration slope 1.18 (1.12 to 1.23), not explained by team strength as Elo
+measures it ([`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md))
 ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). For 2027 it
 is the first thing to run.
 

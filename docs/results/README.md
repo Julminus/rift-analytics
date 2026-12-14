@@ -71,6 +71,14 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   [`../prereg-s18h-drift-2025.md`](../prereg-s18h-drift-2025.md). One JSON per batch (the
   season, 12 months, 24 patches) and `exit-codes.txt`, committed unedited at `9fb2fae`;
   its [`README.md`](drift-2025/README.md) reads them against the registered rule.
+- `calibration-s18i.json`: `uv run --no-sync python scripts/calibration_s18i.py --json
+  docs/results/calibration-s18i.json` on 2026-12-14 on the same two files and model, as
+  pre-registered in [`../prereg-s18i-calibration-2025.md`](../prereg-s18i-calibration-2025.md)
+  (`054056f`). First run committed unedited at `7283fea`; a review then found a cluster
+  bug, fixed at `425ff39`, and the re-run is committed unedited at `862401e` (interval ends
+  moved by 0.001 or less, no reading changed). Read in
+  [`calibration-s18i.md`](calibration-s18i.md). Seeded; a re-run on the same files writes the
+  same file.
 - `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
   database and model) running one query.
 - `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API

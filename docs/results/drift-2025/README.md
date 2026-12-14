@@ -129,6 +129,8 @@ whole interval below 0. Negative excess is a calibration error, not "better than
 the log loss is lower than the model's own probabilities predict, so the games went the way
 it leaned more often than it said. That is consistent with under-confidence (probabilities
 too close to 50%); the calibration slope, which would show it directly, was not measured.
+(Measured since, by a follow-up registered before it ran: 1.18, 1.12 to 1.23, and not
+explained by team strength as Elo measures it; [`../calibration-s18i.md`](../calibration-s18i.md).)
 
 - A shift in the base rate is ruled out: calibration-in-the-large is about 0 (−0.0002), and
   blue won 53.3% of 2025's games against 53.9% of 2026's held-out ones.

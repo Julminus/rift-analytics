@@ -162,7 +162,9 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   on the season or on any of the 10 judged months
   ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). Post hoc: excess log loss
   is negative there (−0.0295, −0.0372 to −0.0220), consistent with under-confidence
-  (probabilities too close to 50%; calibration slope not measured), which the one-sided rule
+  (probabilities too close to 50%; measured since, registered first: calibration slope 1.18,
+  1.12 to 1.23, against 0.96 on 2026's held-out games, and the gap persists after a pre-game
+  Elo term; [`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md)), which the one-sided rule
   doesn't watch for. Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and 0.010 lower than
   on 2026's held-out games (0.503, 0.830), inside those games' 95% intervals: not
   distinguishable. The training-games comparison is in-sample, and the populations differ
