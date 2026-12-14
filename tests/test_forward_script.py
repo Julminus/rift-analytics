@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -24,21 +25,21 @@ f = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(f)
 
 
-def _stand_in(d: Path, games: int = 1_600) -> Path:
+def _stand_in(d: Path, games: int = 2_400) -> Path:
     """A synthetic 2026 file with a model trained on its patches, and a synthetic 2027 file
     (another seed, dated 2027, patches 17.xx, its own game ids), under the registered names."""
     d.mkdir(parents=True, exist_ok=True)
     ref = d / f.REF_NAME
     fixture.write_csv(ref, games, seed=1)
-    fixture_path = d / "raw-2027.csv"
-    fixture.write_csv(fixture_path, games, seed=2)
-    new = pd.read_csv(fixture_path, dtype=str, keep_default_na=False)
+    raw = d / "raw-2027.csv"
+    fixture.write_csv(raw, games, seed=2)
+    new = pd.read_csv(raw, dtype=str, keep_default_na=False)
     new["date"] = new["date"].str.replace("2024-", "2027-", n=1)
     new["year"] = "2027"
     new["patch"] = new["patch"].str.replace("14.", "17.", n=1)
     new["gameid"] = "N" + new["gameid"]
     new.to_csv(d / f.NEW_NAME, index=False)
-    fixture_path.unlink()
+    raw.unlink()
     g = games_from_csv([ref])
     model = make_models()["logistic_regression"].fit(g[list(FEATURES)], g["blue_win"])
     joblib.dump(model, d / "win15.joblib")
@@ -52,6 +53,10 @@ def ran(tmp_path_factory: pytest.TempPathFactory) -> Path:
     d = _stand_in(tmp_path_factory.mktemp("standin"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(f, "BOOTSTRAP", 200)
+        with pytest.raises(SystemExit, match="run with --record"):
+            f.main(["--stand-in", str(d)])
+        f.main(["--stand-in", str(d), "--record"])
+        assert not (d / "out" / "season.json").exists()  # --record computes nothing
         f.main(["--stand-in", str(d)])
     return d
 
@@ -67,15 +72,20 @@ def test_stand_in_run_writes_every_batch_and_the_readings(ran: Path) -> None:
     }
     result = json.loads((out / "forward-2027.json").read_text())
     assert result["stand_in"] is True
+    assert result["input"]["stand_in"] is True
     assert result["input"]["sha256"] == f.s.sha256(ran / f.NEW_NAME)
-    assert result["drift"]["verdict"] == "not shown to break"
-    assert result["drift"]["retrain"] is False
+    assert result["code"] is None
+    drift = result["drift"]
+    assert drift["judged_months"] >= 3  # months of 400+ games, judged from real reports
+    assert drift["k"] == 2
+    assert drift["verdict"] == "not shown to break"
+    assert drift["retrain"] is False
     c = result["calibration"]
     assert c["games"] == json.loads((out / "season.json").read_text())["games"]
-    # the same generator, the same spread: both slopes near 1, rescale factors near 1
+    # the same generator, the same spread: the slope near 1, nothing for the spread to explain
     assert c["slope"]["ci95"][0] < 1 < c["slope"]["ci95"][1]
-    assert c["lead_compression"].startswith("not tested")
-    assert all(0.8 < v < 1.25 for v in c["described"]["factors_training_sd_over_2027_sd"].values())
+    assert abs(c["c_eff"] - 1) < f.MIN_SPREAD_CHANGE
+    assert c["lead_spread"].startswith("not tested")
 
 
 def test_season_report_is_what_the_cli_prints(ran: Path) -> None:
@@ -101,24 +111,65 @@ def test_season_report_is_what_the_cli_prints(ran: Path) -> None:
     assert buf.getvalue() == (ran / "out" / "season.json").read_text()
 
 
-def test_a_changed_2027_file_is_refused_after_the_first_read(ran: Path) -> None:
+def test_a_changed_2027_file_is_refused(ran: Path) -> None:
     new = ran / f.NEW_NAME
     kept = new.read_bytes()
     try:
         new.write_bytes(kept + b"\n")
-        with pytest.raises(SystemExit, match="first read recorded"):
+        with pytest.raises(SystemExit, match="is not the file"):
             f.main(["--stand-in", str(ran)])
+        with pytest.raises(SystemExit, match="already records sha256"):
+            f.main(["--stand-in", str(ran), "--record"])
     finally:
         new.write_bytes(kept)
 
 
-def test_a_game_dated_outside_2027_is_refused(tmp_path: Path) -> None:
-    d = _stand_in(tmp_path, games=200)
+@pytest.mark.parametrize(("scale", "expected"), [(0.7, "compression"), (1.4, "expansion")])
+def test_a_rescaled_season_reads_as_the_spread_predicts(
+    ran: Path, monkeypatch: pytest.MonkeyPatch, scale: float, expected: str
+) -> None:
+    """Leads shrunk or widened after the results were drawn: the slope follows the spread."""
+    monkeypatch.setattr(f, "BOOTSTRAP", 200)
+    # The stand-in has 45 team pairs, so its intervals are about twice 2025's: a wider margin.
+    monkeypatch.setattr(f, "EQUIVALENCE", (0.8, 1.3))
+    games = games_from_csv([ran / f.NEW_NAME, ran / f.REF_NAME])
+    meta = json.loads((ran / "win15.json").read_text())
+    training, batch = f.drift.split(games, meta["trained_on_patches"], since=f.SINCE)
+    results = f.s.season_results(ran / f.NEW_NAME, f.SINCE, f.UNTIL)
+    model = joblib.load(ran / "win15.joblib")
+    before = f.calibration(batch, training, model, results)
+    batch[list(FEATURES)] *= scale
+    c = f.calibration(batch, training, model, results)
+    assert c["c_eff"] == pytest.approx(1 / scale, rel=0.05)
+    assert c["slope"]["value"] == pytest.approx(before["slope"]["value"] / scale, rel=0.1)
+    assert c["slope_standardised"] == before["slope_standardised"]  # standardising undoes it
+    assert c["lead_spread"].startswith("replicates")
+    assert expected in c["lead_spread"]
+    # the same spread, but results drawn from the model's own probabilities: the slope stays 1
+    p = model.predict_proba(batch[list(FEATURES)])[:, 1]
+    batch["blue_win"] = (np.random.default_rng(5).random(len(p)) < p).astype(int)
+    c = f.calibration(batch, training, model, results)
+    assert c["lead_spread"].startswith("does not replicate")
+
+
+@pytest.mark.parametrize("stray", [1, 4])
+def test_games_dated_outside_2027(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stray: int
+) -> None:
+    monkeypatch.setattr(f, "BOOTSTRAP", 20)
+    d = _stand_in(tmp_path, games=300)
     new = pd.read_csv(d / f.NEW_NAME, dtype=str, keep_default_na=False)
-    new.loc[new["gameid"].eq(new["gameid"].iloc[0]), "date"] = "2026-12-31 20:00:00"
+    moved = new["gameid"].isin(new["gameid"].unique()[:stray])
+    new.loc[moved, "date"] = "2026-12-31 20:00:00"
     new.to_csv(d / f.NEW_NAME, index=False)
-    with pytest.raises(SystemExit, match="dated outside 2027"):
+    f.main(["--stand-in", str(d), "--record"])
+    if stray == 1:  # 0.3% of the games: left out and counted
         f.main(["--stand-in", str(d)])
+        result = json.loads((d / "out" / "forward-2027.json").read_text())
+        assert result["games_outside_2027_left_out"] == 1
+    else:  # 1.3%: another season's file, refused
+        with pytest.raises(SystemExit, match=r"4 of [0-9]+ games are outside 2027"):
+            f.main(["--stand-in", str(d)])
 
 
 def test_the_registered_run_refuses_early_and_on_other_files(
@@ -128,20 +179,42 @@ def test_the_registered_run_refuses_early_and_on_other_files(
     with pytest.raises(SystemExit, match="on or after 2028-01-08"):
         f.main([])
     monkeypatch.setattr(f, "today", lambda: date(2028, 1, 8))
-    with pytest.raises(SystemExit, match=r"win15.joblib is missing or not the registered"):
+    with pytest.raises(SystemExit, match=r"win15\.joblib is missing or not the registered"):
         f.main([])
     f.MODEL.parent.mkdir(parents=True)
     f.MODEL.write_bytes(b"not the model")
-    with pytest.raises(SystemExit, match="not the registered file"):
+    with pytest.raises(SystemExit, match=r"win15\.joblib is missing or not the registered"):
+        f.main([])
+    monkeypatch.setitem(f.SHA256, "model", f.s.sha256(f.MODEL))
+    with pytest.raises(SystemExit, match=r"win15\.json is missing or not the registered"):
+        f.main([])
+    f.MODEL.with_suffix(".json").write_text("{}")
+    monkeypatch.setitem(f.SHA256, "model_json", f.s.sha256(f.MODEL.with_suffix(".json")))
+    with pytest.raises(SystemExit, match=r"2026_LoL.*missing or not the registered"):
+        f.main([])
+    ref = f.RAW / f.REF_NAME
+    ref.parent.mkdir(parents=True)
+    ref.write_text("x")
+    monkeypatch.setitem(f.SHA256, "2026_csv", f.s.sha256(ref))
+    with pytest.raises(SystemExit, match="doesn't exist yet"):
+        f.main([])
+    (f.RAW / f.NEW_NAME).write_text("y")
+    f.main(["--record"])
+    with pytest.raises(SystemExit, match="not committed"):  # tmp_path is no git repository
         f.main([])
 
 
-def test_a_stand_in_cant_read_the_registered_2026_file(
+def test_a_stand_in_cant_read_the_registered_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / f.REF_NAME).write_text("x")
+    (tmp_path / "win15.joblib").write_text("m")
+    monkeypatch.setitem(f.SHA256, "model", f.s.sha256(tmp_path / "win15.joblib"))
+    with pytest.raises(SystemExit, match="registered model or files"):
+        f.main(["--stand-in", str(tmp_path)])
     monkeypatch.setitem(f.SHA256, "2026_csv", f.s.sha256(tmp_path / f.REF_NAME))
-    with pytest.raises(SystemExit, match="registered 2026 file"):
+    monkeypatch.setitem(f.SHA256, "model", "other")
+    with pytest.raises(SystemExit, match="registered model or files"):
         f.main(["--stand-in", str(tmp_path)])
 
 
@@ -172,20 +245,21 @@ def test_drift_reading_follows_the_registered_order() -> None:
     assert read(a, **three) == "part of 2027 broke"
     assert read(ok, **dict.fromkeys(months, a)) == "not shown to break"  # A doesn't count
     # a month under 400 games doesn't count, whatever its reasons
-    few = {"month-2027-01": _report("too few games", "B: excess"), **months}
+    few = {**months, "month-2027-01": _report("too few games", "B: excess")}
     r = f.drift_reading({"season": ok, **few}, {**codes, "month-2027-01": 4})
     assert r["judged_months"] == 9
     assert r["retrain"] is False
 
 
 def test_lead_reading() -> None:
-    # S18i's published 2025 numbers (post hoc there) would read "replicates"
-    assert f.lead_reading(1.178, [1.122, 1.226], 0.944, [0.899, 0.982]).endswith("replicates")
-    assert f.lead_reading(1.05, [0.98, 1.12], 1.0, [0.95, 1.05]).startswith("not tested")
-    assert f.lead_reading(1.2, [1.1, 1.3], 1.15, [1.05, 1.25]) == (
-        "lead compression does not replicate"
+    # S18i's published 2025 numbers (post hoc there; c_eff = 1.818 / 1.426) read "replicates"
+    assert f.lead_reading(1.275, [1.122, 1.226], [0.899, 0.982]) == (
+        "replicates: narrower leads, slope above 1 (lead compression)"
     )
-    assert f.lead_reading(0.8, [0.7, 0.9], 1.3, [1.2, 1.4]) == (
-        "lead compression does not replicate"
-    )  # the rescale overshoots
-    assert f.lead_reading(1.2, [1.1, 1.3], 1.05, [0.84, 1.26]) == "inconclusive"
+    assert f.lead_reading(0.7, [0.62, 0.72], [0.9, 1.05]) == (
+        "replicates: wider leads, slope below 1 (lead expansion)"
+    )
+    assert f.lead_reading(1.03, [1.1, 1.3], [1.05, 1.25]).startswith("not tested")
+    assert f.lead_reading(1.25, [0.95, 1.08], [0.8, 0.9]).startswith("does not replicate")
+    assert f.lead_reading(1.25, [0.8, 0.9], [0.7, 0.8]).startswith("does not replicate")
+    assert f.lead_reading(1.25, [1.05, 1.15], [0.84, 0.95]).startswith("partly")

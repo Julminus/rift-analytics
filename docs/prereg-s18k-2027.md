@@ -5,17 +5,20 @@ back: on 2026's later patches (S18f, S18h) and on 2025, the season before its ow
 drift run, "not shown to break"; S18i's calibration slope, 1.18 on 2025). The forward test is
 2027, the season after the model's. Oracle's Elixir has no 2027 file yet, so no 2027 game can
 have been seen by anyone, me included. This file fixes, before that changes, what will be
-computed on 2027, what each result will mean, and what happens if the model breaks. Fixes
-from this session's reviews are made in their own commits, all before 2027-01-01, when no
-2027 game can exist; git shows each. From 2027-01-01 on, any change is an amendment, labelled
-with its date and reason, and anything decided after the run is labelled post hoc.
+computed on 2027, what each result will mean, and what happens if the model breaks.
+
+The first version (`6e1bbc9`) was revised the same night after two independent reviews,
+still before any 2027 game exists; what changed and why is at the end. The registration is
+the version at the git tag **`prereg-s18k`**. From 2027-01-01 on, any change is an
+amendment, labelled with its date and reason, and anything decided after the run is labelled
+post hoc.
 
 Two questions, from the README's What's next (items 2 and 3):
 
 1. **Does the 2026 model hold on 2027?** The drift check, with S18h's v2 rule, on the season
    and on each month, read by S18h's decision rule.
-2. **Does the lead-compression reading replicate?** On 2025, after S18i's registered result
-   was seen, the model's slope above 1 matched 2025's narrower 15-minute leads: with each
+2. **Does the lead-spread reading replicate?** On 2025, after S18i's registered result was
+   seen, the model's slope above 1 matched 2025's narrower 15-minute leads: with each
    feature rescaled to the training spread, 2025's slope went from 1.18 to 0.94 and the gap
    to 2026 was no longer shown. That was found on 2025, so it was only a description there.
    Here it becomes a registered test on a season nobody has seen.
@@ -35,55 +38,74 @@ Ahmad's to register himself.)
 - **The training season:** `data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv`,
   this machine's copy, sha256
   `37833c6e53d612220c52b48a7ef27ad92e8cc11bf74478850cd7daad4d5d2d3a` (the file S18f, S18h and
-  S18i read). Not a fresh download: Oracle's Elixir republishes its files. The drift check
-  needs it for the training games (the reference: 7,474 games), the standardisation for their
-  spread.
+  S18i read). Not a fresh download: Oracle's Elixir republishes its files. It must still read
+  as 7,474 training games and 2,312 held-out games, or the script refuses. The drift check
+  needs the training games as its reference; the standardisation needs their spread.
 - **2027:** `data/raw/2027_LoL_esports_match_data_from_OraclesElixir.csv`, Oracle's Elixir's
   yearly file under its usual name (`<year>_LoL_esports_match_data_from_OraclesElixir.csv`),
   unedited. `rift-analytics fetch` doesn't know the 2027 file's Drive id yet; downloading it
   by hand into `data/raw` under that name is the same file. Read with the 2026 file, as S18h
   read 2025 (`model.games_from_csv([2027 file, 2026 file])`). Games without a patch are left
-  out, as in training.
-- **Its sha256, recorded at the first read.** The first thing the script does with the 2027
-  file is write its sha256, size, modification time and the time of reading to
-  `docs/results/forward-2027/input.json`, before it reads a row. A later run on a file with
-  another sha256 is refused, so a re-run (see "If the run fails") can only be on the same
-  file.
+  out, as in training. The 2027 season is the games dated 2027-01-01 up to 2028-01-01.
 - **When:** once, on the first download of the 2027 file made on or after **2028-01-08**, a
-  week into 2028 so the season's last games are in it. The 2027 season is the games dated
-  2027-01-01 up to 2028-01-01. Before that date this code computes none of the statistics
-  below on any 2027 game, and the script refuses to run. The file may be downloaded earlier
-  and used for other things (the API, Ahmad's own tests); every such use of 2027 data before
-  the run is listed in the result.
+  week into 2028 so the season's last games are in it. The script refuses to run before
+  that date (by the clock; the file's modification time is recorded, but a download tool
+  may set it, so it isn't checked).
 
-## The script
+## The run: two steps, with a commit between them
 
-[`scripts/forward_2027.py`](../scripts/forward_2027.py), committed with this file and its
-tests (`tests/test_forward_script.py`). From the repository root, one command:
+[`scripts/forward_2027.py`](../scripts/forward_2027.py), from the repository root:
 
-    uv run --no-sync python scripts/forward_2027.py
+1. `uv run --locked python scripts/forward_2027.py --record` hashes the 2027 file and writes
+   its sha256, size, modification time and the time of recording to
+   `docs/results/forward-2027/input.json`. It computes nothing else and reads no row.
+2. `input.json` is committed and pushed on its own. GitHub's record of that push dates the
+   file before any result exists.
+3. `uv run --locked python scripts/forward_2027.py` runs the analysis. It refuses unless
+   `input.json` is committed exactly as it is, and the 2027 file's sha256 matches it. So
+   the analysis runs on the recorded file only, and swapping in another download means a
+   new `input.json` commit, visible in git.
 
-It refuses, with a message and exit 1, before reading a 2027 row if: the date (UTC) is before
-2028-01-08; the model, its metadata or the 2026 file is missing or has another sha256; the
-2027 file is missing or isn't the one whose sha256 the first read recorded. After the first
-read, it refuses if any complete game in the 2027 file is dated outside 2027 (a renamed 2026
-file, or a file of another season). It has no option to point it at other files. Its one
-option, `--stand-in DIR`, runs the same code on DIR's files under the same names, skips the
-date and sha256 checks, writes to `DIR/out`, marks every output as a stand-in, and refuses
-the registered 2026 file; the tests use it on synthetic games.
+The analysis also refuses if: the date (UTC) is before 2028-01-08; the model, its metadata
+or the 2026 file is missing or has another sha256; the git tag `prereg-s18k` is missing;
+more than 1% of the 2027 file's complete games are dated outside 2027 (another season's
+file); fewer than 5,000 complete 2027 games are left (2025 had 9,224, 2026 9,786; a reader
+that drops the games, say after a change of date format, would otherwise run on nothing);
+or the 2026 file no longer reads as 7,474 + 2,312 games. Up to 1% of games dated outside 2027
+(a game near midnight, a stray from 2028) are left out, as the date filters do anyway, and
+their count is reported.
+
+It records in `forward-2027.json` the commit it ran at, every file of its code (the script,
+`calibration_s18i.py`, `analysis_s18.py`, `src/rift_analytics/`, `uv.lock`) that changed
+since the tag, and the numpy, pandas, scikit-learn and joblib versions. Any changed file must
+be a bug fix under "If the run fails"; anything else is an amendment.
+
+Its one other option, `--stand-in DIR`, runs the same code on DIR's synthetic files under
+the same names, for the tests. It skips the date, sha256, git and size checks, refuses the
+registered model and the registered 2026 file, and writes to `DIR/out`; its `input.json` and
+`forward-2027.json` say it was a stand-in. It is a guard against mistakes, not against a
+determined cheat: a copy of the model with a changed byte gets through. The evidence of
+order is the public git history and GitHub's timestamps.
 
 It writes to `docs/results/forward-2027/`:
 
-- `input.json`: the 2027 file's sha256 and size, as above;
 - one drift report per batch (`season.json`, `month-2027-MM.json`, `patch-<name>.json`),
   each exactly what `rift-analytics drift --rule v2 --model models/oe2026/win15.joblib --csv
   <2027 file> <2026 file>` prints for that batch (the script calls the same functions; a test
   checks the season's report against the command's output), and `exit-codes.txt` (0 ok,
   3 alert, 4 too few games, 1 an error such as a month with no game: listed, not judged);
-- `forward-2027.json`: the sha256s, the calibration statistics, and the readings below,
-  computed by the script from the registered rules.
+- `forward-2027.json`: the sha256s, the code record, the calibration statistics, and the
+  readings below, computed by the script from the registered rules.
 
-Every output is committed unedited (the pre-commit hook may normalise line endings).
+The calibration is computed first, in memory, so a failure there (say, games without team
+ids) shows no result. Every output is committed unedited (the pre-commit hook may normalise
+line endings).
+
+**Other uses of 2027 data before the run.** The 2027 file may be downloaded earlier and used
+for other things (the API, a league hypothesis Ahmad registers himself). None of the
+statistics here, and no drift check on 2027 games, is computed before the run. Every other
+use of 2027 data before the run is noted, when it happens, in
+`docs/results/forward-2027/uses-before-run.md`, committed with it.
 
 ## Question 1: does the model hold on 2027? (drift, v2, as S18h)
 
@@ -115,7 +137,7 @@ of 2027; each 2027 patch named in the file (reported, not counted: patches overl
 Rule B is one-sided: a model that is too cautious (negative excess log loss, as on 2025)
 doesn't alert. Question 2 is where that shows.
 
-## Question 2: the calibration slope, and does lead compression replicate?
+## Question 2: the calibration slope, and does the lead-spread reading replicate?
 
 **Statistics**, on the 2027 season's games (the season batch above), with `p` the model's
 predicted probability of a blue win, clipped to [1e-6, 1 − 1e-6] as `drift.py` does, and the
@@ -126,43 +148,61 @@ fit by maximum likelihood with no penalty (`analysis_s18.logit_fit`, as S18i):
 1. **as the features come:** `b_raw`, `p` from 2027's four features as they are;
 2. **standardised within 2027:** `b_std`, `p` from 2027's features each multiplied by its
    standard deviation on the model's 7,474 training games over its standard deviation on
-   2027's games (not centred; no result used). This is S18i's post hoc rescale, now
-   registered. The four factors are estimated once, on all of 2027's games, and held fixed
-   in the bootstrap, as in S18i.
+   2027's games. No result is used. This is S18i's post hoc rescale, now registered. It is
+   not centred: a shift of every feature by a constant moves only the fit's intercept `a`,
+   not its slope.
+3. **the spread ratio** `c_eff`: the standard deviation of the model's `logit(p)` on the
+   training games over its standard deviation on 2027's games (raw features). No result is
+   used. Above 1, 2027's leads are narrower. Because the model's logit is linear in the
+   features, `c_eff` is the slope that the change of spread alone predicts, and `b_std` is
+   close to `b_raw / c_eff`.
 
-Described, not part of a reading: the four factors, each feature's standard deviation on
-2027 and on the training games, and the standard deviation of the model's `logit(p)` on both.
+Described, not part of a reading: the four per-feature factors, each feature's standard
+deviation on 2027 and on the training games, and the two standard deviations of `logit(p)`.
 
 **Intervals: 95%, percentile, from a cluster bootstrap by team pair, as S18i.** A cluster is
 every 2027 game between the same two teams, whichever side each played (team ids from the
 2027 file, `calibration_s18i.pair`). 1,000 resamples, each drawing as many clusters as there
 are, with replacement, every game of a drawn cluster kept; **seed 27**. `b_raw` and `b_std`
-come from the same resamples. The clusters come from `calibration_s18i.season_frame`, which
+come from the same resamples, and the 2027 standard deviations behind `b_std` are
+re-estimated on each resample (S18i's post hoc held them fixed; re-estimating carries their
+uncertainty into the interval). The clusters come from `calibration_s18i.season_frame`, which
 also computes a pre-game Elo; Elo is not used here.
 
 **Reading of each slope** (S18i's question 1): interval wholly above 1, **under-confident**;
 wholly below 1, **over-confident**; otherwise **not shown to differ from 1**.
 
-**The lead-compression hypothesis.** If the model's slope departs from 1 on a new season, it
-is because that season's 15-minute leads are spread wider or narrower than the training
-games', and per standard deviation they mean about what they meant in training. On 2027,
-in this order:
+**The hypothesis.** When the model's slope departs from 1 on a new season, it is because that
+season's 15-minute leads are spread narrower or wider than the training games', while per
+standard deviation they separate wins from losses as they did in training. So the slope
+should follow the spread: `b_raw` near `c_eff`, `b_std` near 1. On 2027, in this order:
 
-1. `b_raw`'s interval includes 1: **not tested** (there is no departure for the spread to
-   explain), with the numbers;
-2. otherwise, standardising doesn't remove at least half the departure, that is
-   |b_std − 1| > |b_raw − 1| / 2 (point estimates; this includes a rescale that overshoots
-   to the other side): **lead compression does not replicate**;
-3. otherwise, `b_std`'s interval lies wholly inside **[0.85, 1.15]**: **lead compression
-   replicates**;
-4. otherwise: **inconclusive** (most of the departure goes, but the standardised slope isn't
-   shown to be near 1).
+1. `c_eff` within 0.05 of 1: **not tested**. The spread hardly moved, so there is no
+   departure for it to predict (the numbers are reported).
+2. otherwise, `b_raw`'s interval doesn't exclude 1 on the side the spread predicts (wholly
+   above 1 when `c_eff` > 1, wholly below 1 when `c_eff` < 1): **does not replicate**. The
+   spread moved and the slope didn't follow. This includes a slope that stays near 1 while
+   the spread moves, the direct falsifier.
+3. otherwise, `b_std`'s interval lies wholly inside **[0.85, 1.15]**: **replicates**, named
+   by direction: narrower leads with a slope above 1 (**lead compression**, as on 2025), or
+   wider leads with a slope below 1 (**lead expansion**).
+4. otherwise: **partly**: the slope moved the way the spread predicts, but not by the amount
+   (the standardised slope isn't shown to be near 1).
 
-Why 0.15: it is a little under the departure S18i found on 2025 (0.18), so a standardised
-slope inside it means the spread accounts for a departure of 2025's size. The margin was
-chosen after S18i's post hoc numbers were seen: on 2025 they read "replicates" under this
-rule (b_raw 1.178, 1.122 to 1.226; b_std 0.944, 0.899 to 0.982; 0.056 ≤ 0.089). That is why
-2025 can't count as a test of it and 2027 can.
+Why 0.15: a little under the departure S18i found on 2025 (0.18), so a standardised slope
+inside it means the spread accounts for a departure of 2025's size. Why 0.05: a results-free
+line, so that "not tested" depends on the games' spread, not on their results; on 2026's
+held-out games `c_eff` was 1.818 / 1.877 = 0.97, which would be "not tested". The rule and
+both margins were written after S18i's post hoc numbers were seen: on 2025 they read
+"replicates" (`c_eff` = 1.818 / 1.426 = 1.27; `b_raw` 1.122 to 1.226; `b_std` 0.899 to 0.982,
+with fixed factors). That is why 2025 can't count as a test of it and 2027 can.
+
+**What "replicates" shows, and what it doesn't.** It shows that the model's calibration slope
+moved with the spread of its own predictions, and that per standard deviation of the
+model's logit the results separate about as they did in training, which is close to saying
+the model ranks 2027's games about as well (its ROC AUC, in `season.json`, is reported next
+to it). It doesn't say why the spread changed: a gold economy that produces smaller leads
+and a different mix of games in the file look the same here.
 
 **Not computed:** the 2026 held-out comparison and the Elo question (S18i's question 2).
 S18i answered the second on 2025; repeating it on 2027 would be a separate registration.
@@ -174,7 +214,8 @@ S18i answered the second on 2025; repeating it on 2027 would be a separate regis
 any calibration reading: S18i's 2025 slope of 1.18 came with a model that was not shown to
 break.
 
-**Procedure**, after the run, with 2027 complete:
+**Procedure**, after the run, with 2027 complete, with the code at the tag `prereg-s18k`
+(or later, with each change named):
 
 1. a fresh database holding the 2027 file alone (`rift-analytics migrate`, `rift-analytics
    load <2027 file>`), as the 2026 model was trained on 2026 alone;
@@ -183,10 +224,12 @@ break.
    newest training patches, seed 15, the same four features;
 3. on the new model's test patches, both models scored on the same games: log loss, Brier
    score and ROC AUC, and the 2026 model's log loss minus the new one's, with a 95% interval
-   from 1,000 team-pair cluster resamples (seed 28);
+   from 1,000 team-pair cluster resamples (seed 28), reported;
 4. the API's default model becomes the re-trained one if its log loss on those games is the
-   lower of the two; otherwise the 2026 model stays and that is reported. Either way the
-   README says the model broke, which months, and what re-training gained.
+   lower of the two (the point estimate decides: a model trained on the newer season is the
+   better default unless it is worse there); otherwise the 2026 model stays and that is
+   reported. Either way the README says the model broke, which months, and what re-training
+   gained.
 
 The 2026 model and every 2027 output stay committed or kept, so the forward test can be
 re-checked. Testing a re-trained model on 2028 would need its own registration, written
@@ -194,14 +237,19 @@ before 2028's games exist.
 
 ## If the run fails
 
-If the script fails on a bug, only the bug is fixed, the fix is committed and named, and the
-run repeats on the same file (the recorded sha256 enforces it); no rule, threshold, seed or
-statistic here changes. If Oracle's Elixir's reader can't parse the 2027 file, only the
-reader is fixed, and that is reported. A silent bug found after the results are seen is fixed
-the same way; both outputs stay committed and the difference is reported. If the script
-refuses the real file (say a game is dated outside 2027, or the file is named differently),
-the change that lets it run is committed as a labelled amendment, with the reason, before it
-runs.
+- **The first complete run is the registered result.** A run is complete when it writes
+  `forward-2027.json`.
+- **A bug** is code that does something other than this text says. If the script fails, or
+  a bug is found, only the bug is fixed, in its own named commit, and the run repeats on the
+  same recorded file. No rule, threshold, seed or statistic changes. A bug found after a
+  complete run: both outputs stay committed, the first is the registered result, and the
+  second is reported beside it with the difference.
+- **The reader.** If `etl` can't parse the 2027 file, only the reader is fixed, and the 2026
+  file must still read as 7,474 + 2,312 games (the script checks this).
+- **A refusal of the real file** (more than 1% of games outside 2027, fewer than 5,000
+  games, another file name) is not a bug. The change that lets it run is committed as a
+  labelled amendment, with the reason and with the refusal message, before the analysis
+  runs. Only `--record` and the checks will have read the file by then; no statistic has.
 
 ## Limits, stated now
 
@@ -213,10 +261,33 @@ runs.
   calibration intervals are somewhat too narrow; a reading that only just clears a line is
   weaker than it looks.
 - **The standardisation needs the whole season.** It uses 2027's own spread, which a model
-  can only know afterwards. It tests a reading, not a fix. And because the model's logit is
-  linear in the features, `b_std` is close to `b_raw` times the ratio of the two seasons'
-  logit spreads; the test is whether that ratio accounts for the departure, which is the
-  hypothesis.
-- **The margin (0.15) and the rule were written after the 2025 numbers were seen.** They are
-  fixed before 2027's.
-- **League-blind by design.** A lead-compression result says nothing about any league.
+  can only know afterwards. It tests a reading, not a fix.
+- **The rule and margins were written after the 2025 numbers were seen.** They are fixed
+  before 2027's.
+- **The guards rest on honesty in the end.** The script refuses mistakes; it can't stop
+  someone who edits it. The public history is the check.
+- **League-blind by design.** A result here says nothing about any league.
+
+## What changed after the two reviews (2026-12-15, before 2027)
+
+`6e1bbc9` was the first version. Two independent reviews the same night found it weaker
+than it should be, and this version changes it, still before any 2027 game exists:
+
+- **The lead-spread rule.** The first rule asked whether standardising removed half the
+  departure (on point estimates) and put `b_std` inside [0.85, 1.15]; a slope near 1 with a
+  moved spread read "not tested", though it is the direct falsifier, and the rule ignored
+  direction. Now the spread ratio `c_eff`, computed without results, decides whether there is
+  anything to test, and the slope must follow it, with intervals at each step, named by
+  direction.
+- **The 2027 standard deviations are re-estimated on each resample** instead of held fixed.
+- **Two steps with a commit between them** (`--record`, then the analysis, which needs
+  `input.json` committed), instead of one step that wrote `input.json` and the results
+  together.
+- **The code is pinned** by the tag, the commit and library versions recorded, `uv run
+  --locked`.
+- **Pre-registered fallbacks** for stray out-of-year games (up to 1%: left out and counted),
+  a floor of 5,000 games, and the 2026 file's game counts, instead of open-ended amendments.
+- **The stand-in can't read the registered model.**
+- The failure clauses name the first complete run as the registered result and define a bug;
+  re-training's step 4 says the point estimate decides; a drift error inside `check` exits 1
+  as the command does; other uses of 2027 data are logged as they happen.

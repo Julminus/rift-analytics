@@ -1,18 +1,24 @@
 """S18k: the 2027 forward test, registered in docs/prereg-s18k-2027.md before any 2027 game
-existed. One command runs all of it on the registered files:
+existed. Two commands, with a commit and push between them, run it on the registered files:
 
-    uv run --no-sync python scripts/forward_2027.py
+    uv run --locked python scripts/forward_2027.py --record   # hash the 2027 file, nothing else
+    git add docs/results/forward-2027/input.json && git commit ... && git push
+    uv run --locked python scripts/forward_2027.py            # the analysis
 
+The analysis writes:
 1. the v2 drift run of S18h on 2027 (the season, each month, each patch), one JSON report per
    batch as `rift-analytics drift --rule v2` prints it, and each batch's exit code;
 2. the calibration slope of the 2026 model on 2027, with the features as they come and
    standardised within 2027, with team-pair cluster bootstrap intervals as S18i;
-3. the registered readings of both, in forward-2027.json.
+3. the registered readings of both, the code's commit and library versions, in
+   forward-2027.json.
 
 It refuses to run before 2028-01-08, on any model or 2026 file but the registered ones
-(sha256), on a 2027 file other than the one whose sha256 it recorded at its first read, or on
-a file holding a game dated outside 2027. `--stand-in DIR` runs the same code on DIR's files
-(synthetic, for the tests), skipping the date and sha256 checks, and writes to DIR/out.
+(sha256), on a 2027 file other than the one recorded in a committed input.json, on a file
+with more than 1% of its games dated outside 2027, or on fewer than 5,000 2027 games.
+`--stand-in DIR` runs the same code on DIR's synthetic files (for the tests): it skips the
+date, sha256, git and size checks, refuses the registered model and 2026 file, and writes to
+DIR/out.
 
 League-blind: team ids are used only for the bootstrap clusters; nothing is per league or team.
 """
@@ -23,8 +29,10 @@ import argparse
 import itertools
 import json
 import math
+import subprocess
 import sys
 from datetime import UTC, date, datetime
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -47,15 +55,31 @@ SHA256 = {
     "model_json": "16097d90676c184956483586bf4d38b0ed21bee5bbf254be2e98694a2eb2368b",
     "2026_csv": "37833c6e53d612220c52b48a7ef27ad92e8cc11bf74478850cd7daad4d5d2d3a",
 }
+TAG = "prereg-s18k"  # the registered code; any later change to CODE is listed in the result
+CODE = [
+    "scripts/forward_2027.py",
+    "scripts/calibration_s18i.py",
+    "scripts/analysis_s18.py",
+    "src/rift_analytics",
+    "uv.lock",
+]
 SINCE, UNTIL = "2027-01-01", "2028-01-01"
 RUN_FROM = date(2028, 1, 8)
 SEED = 27
 BOOTSTRAP = 1_000
 EQUIVALENCE = (0.85, 1.15)  # the standardised slope's interval must sit inside this
+MIN_SPREAD_CHANGE = 0.05  # c_eff within this of 1: the spread didn't move, nothing to test
+MAX_OUTSIDE = 0.01  # more of the file's games dated outside 2027 than this: refused
+MIN_GAMES = 5_000  # fewer complete 2027 games: refused (2025 had 9,224, 2026 9,786)
+TRAINING_GAMES, HELD_OUT_2026 = 7_474, 2_312  # the 2026 file must still read as in S18f-S18i
 
 
 def today() -> date:
     return datetime.now(UTC).date()
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
 
 
 def k_for(m: int) -> int:
@@ -105,39 +129,71 @@ def drift_reading(reports: dict[str, dict[str, Any]], codes: dict[str, int]) -> 
     }
 
 
-def lead_reading(b_raw: float, ci_raw: list[float], b_std: float, ci_std: list[float]) -> str:
-    """The registered reading of the lead-compression question."""
-    if ci_raw[0] <= 1 <= ci_raw[1]:
-        return "not tested: the slope as the features come is not shown to differ from 1"
-    if abs(b_std - 1) > abs(b_raw - 1) / 2:
-        return "lead compression does not replicate"
+def lead_reading(c_eff: float, ci_raw: list[float], ci_std: list[float]) -> str:
+    """The registered reading of the lead-spread question. c_eff is the SD of the model's
+    logit on the training games over its SD on 2027 (no result used): the slope the spread
+    alone predicts. Above 1, 2027's leads are narrower."""
+    if abs(c_eff - 1) < MIN_SPREAD_CHANGE:
+        return "not tested: 2027's spread of predictions is within 5% of the training games'"
+    if not (ci_raw[0] > 1 if c_eff > 1 else ci_raw[1] < 1):
+        return "does not replicate: the spread moved and the slope did not follow it"
     if EQUIVALENCE[0] <= ci_std[0] and ci_std[1] <= EQUIVALENCE[1]:
-        return "lead compression replicates"
-    return "inconclusive"
+        if c_eff > 1:
+            return "replicates: narrower leads, slope above 1 (lead compression)"
+        return "replicates: wider leads, slope below 1 (lead expansion)"
+    return "partly: the slope followed the spread, but not by the amount the spread predicts"
 
 
-def record_input(path: Path, out: Path) -> dict[str, Any]:
-    """The 2027 file's sha256, size and modification time, written to out/input.json at the
-    first read; a later run on a file with another sha256 is refused."""
+def record_input(path: Path, out: Path, stand_in: bool) -> dict[str, Any]:
+    """`--record`: the 2027 file's sha256, size and modification time, to out/input.json.
+    Refused if input.json already holds another file's sha256."""
     record = {
+        "stand_in": stand_in,
         "file": path.name,
         "sha256": s.sha256(path),
         "bytes": path.stat().st_size,
         "modified_utc": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(),
-        "first_read_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "recorded_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     first = out / "input.json"
     if first.exists():
-        kept = json.loads(first.read_text(encoding="utf-8"))
+        kept: dict[str, Any] = json.loads(first.read_text(encoding="utf-8"))
         if kept["sha256"] != record["sha256"]:
-            raise SystemExit(
-                f"refused: {path} has sha256 {record['sha256']}, but the first read recorded "
-                f"{kept['sha256']} in {first}"
-            )
-        return dict(kept)
+            raise SystemExit(f"refused: {first} already records sha256 {kept['sha256']}")
+        return kept
     out.mkdir(parents=True, exist_ok=True)
     first.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return record
+
+
+def recorded_input(path: Path, out: Path, stand_in: bool) -> dict[str, Any]:
+    """The analysis reads only the file input.json records, and (registered run) only once
+    input.json is committed unchanged."""
+    first = out / "input.json"
+    if not first.exists():
+        raise SystemExit(f"refused: no {first}; run with --record, commit and push it first")
+    if not stand_in and (
+        git("ls-files", "--error-unmatch", str(first)).returncode
+        or git("diff", "--quiet", "HEAD", "--", str(first)).returncode
+    ):
+        raise SystemExit(f"refused: {first} is not committed as it is; commit and push it first")
+    kept: dict[str, Any] = json.loads(first.read_text(encoding="utf-8"))
+    if s.sha256(path) != kept["sha256"]:
+        raise SystemExit(f"refused: {path} is not the file {first} records")
+    return kept
+
+
+def code_record() -> dict[str, Any]:
+    """The commit the analysis runs at, the files of CODE changed since the registration tag,
+    and the library versions."""
+    if git("rev-parse", "--verify", "--quiet", f"refs/tags/{TAG}").returncode:
+        raise SystemExit(f"refused: no git tag {TAG}; fetch it (git fetch --tags)")
+    changed = git("diff", "--name-only", TAG, "--", *CODE).stdout.split()
+    return {
+        "commit": git("rev-parse", "HEAD").stdout.strip(),
+        "changed_since_registration": changed,
+        "versions": {p: version(p) for p in ("numpy", "pandas", "scikit-learn", "joblib")},
+    }
 
 
 def run_drift(
@@ -156,12 +212,12 @@ def run_drift(
     for name, kw in batches.items():
         try:
             reference, batch = drift.split(games, trained_on, **kw)
+            found = drift.check(model, reference, batch, rule="v2")
         except ValueError as exc:  # the CLI prints this to stderr and exits 1
             (out / f"{name}.json").write_text("", encoding="utf-8")
             codes[name] = 1
             print(f"{name}: error: {exc}", file=sys.stderr)
             continue
-        found = drift.check(model, reference, batch, rule="v2")
         (out / f"{name}.json").write_text(json.dumps(found, indent=2) + "\n", encoding="utf-8")
         reports[name] = found
         codes[name] = 3 if found["alert"] else 4 if found["verdict"] == "too few games" else 0
@@ -176,23 +232,22 @@ def calibration(
 ) -> dict[str, Any]:
     """logit P(blue wins) = a + b logit(p) on 2027's games, with p from the features as they
     come and from the features standardised within 2027 (each multiplied by its training SD
-    over its 2027 SD; no result used). Team-pair cluster bootstrap, both fits on each draw."""
+    over its 2027 SD; no result used). Team-pair cluster bootstrap: both fits on each draw,
+    the 2027 SDs re-estimated on each draw."""
     x = list(FEATURES)
-    factors = training[x].std() / batch[x].std()
+    train_sd = training[x].std().to_numpy(float)
     p = model.predict_proba(batch[x])[:, 1]
-    q = np.clip(model.predict_proba(batch[x] * factors)[:, 1], 1e-6, 1 - 1e-6)
-    d = s.season_frame(batch, p, results).merge(
-        pd.DataFrame({"gameid": batch["gameid"], "lp_std": np.log(q / (1 - q))}),
-        on="gameid",
-        validate="1:1",
-    )
+    d = s.season_frame(batch, p, results).merge(batch[["gameid", *x]], on="gameid", validate="1:1")
     y = d["blue_win"].to_numpy(float)
-    lp, lp_std = d["lp"].to_numpy(float), d["lp_std"].to_numpy(float)
+    lp, feats = d["lp"].to_numpy(float), d[x].to_numpy(float)
 
     def fit(i: np.ndarray) -> list[float]:
+        f = feats[i]
+        scaled = pd.DataFrame(f * (train_sd / f.std(axis=0, ddof=1)), columns=x)
+        q = np.clip(model.predict_proba(scaled)[:, 1], 1e-6, 1 - 1e-6)
         one = np.ones(len(i))
         (a, b), _, _ = logit_fit(np.column_stack([one, lp[i]]), y[i])
-        (a2, b2), _, _ = logit_fit(np.column_stack([one, lp_std[i]]), y[i])
+        (a2, b2), _, _ = logit_fit(np.column_stack([one, np.log(q / (1 - q))]), y[i])
         return [float(a), float(b), float(a2), float(b2)]
 
     names = ["intercept", "slope", "intercept_standardised", "slope_standardised"]
@@ -206,34 +261,41 @@ def calibration(
         k: {"value": round(v, 4), "ci95": s.ci(b)}
         for (k, v), b in zip(point.items(), boots, strict=True)
     }
-    raw, std = stats["slope"], stats["slope_standardised"]
 
     def sd_logit(f: pd.DataFrame) -> float:
         r = np.clip(model.predict_proba(f[x])[:, 1], 1e-6, 1 - 1e-6)
-        return round(float(np.std(np.log(r / (1 - r)), ddof=1)), 4)
+        return float(np.std(np.log(r / (1 - r)), ddof=1))
 
+    c_eff = sd_logit(training) / sd_logit(batch)
     return {
         "games": len(d),
         "clusters": int(d["cluster"].nunique()),
         **stats,
-        "reading_as_they_come": s.q1(*raw["ci95"]),
-        "reading_standardised": s.q1(*std["ci95"]),
-        "lead_compression": lead_reading(raw["value"], raw["ci95"], std["value"], std["ci95"]),
+        "c_eff": round(c_eff, 4),
+        "reading_as_they_come": s.q1(*stats["slope"]["ci95"]),
+        "reading_standardised": s.q1(*stats["slope_standardised"]["ci95"]),
+        "lead_spread": lead_reading(
+            c_eff, stats["slope"]["ci95"], stats["slope_standardised"]["ci95"]
+        ),
         "described": {
-            "factors_training_sd_over_2027_sd": {k: round(float(v), 4) for k, v in factors.items()},
+            "factors_training_sd_over_2027_sd": {
+                k: round(float(v), 4) for k, v in (training[x].std() / batch[x].std()).items()
+            },
             "sd_2027": {k: round(float(batch[k].std()), 2) for k in x},
             "sd_training": {k: round(float(training[k].std()), 2) for k in x},
-            "sd_logit_p_2027": sd_logit(batch),
-            "sd_logit_p_training": sd_logit(training),
+            "sd_logit_p_2027": round(sd_logit(batch), 4),
+            "sd_logit_p_training": round(sd_logit(training), 4),
         },
     }
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--record", action="store_true", help="record the 2027 file's sha256, stop")
     ap.add_argument("--stand-in", type=Path, help="run on this folder's synthetic files")
     args = ap.parse_args(argv)
-    if args.stand_in is None:
+    stand_in = args.stand_in is not None
+    if not stand_in:
         new, ref, model_path, out = RAW / NEW_NAME, RAW / REF_NAME, MODEL, OUT
         if today() < RUN_FROM:
             raise SystemExit(f"refused: the registered run is on or after {RUN_FROM}")
@@ -247,34 +309,53 @@ def main(argv: list[str] | None = None) -> None:
     else:
         d = args.stand_in
         new, ref, model_path, out = d / NEW_NAME, d / REF_NAME, d / "win15.joblib", d / "out"
-        if s.sha256(ref) == SHA256["2026_csv"]:
-            raise SystemExit("refused: a stand-in run can't read the registered 2026 file")
+        if s.sha256(ref) == SHA256["2026_csv"] or s.sha256(model_path) == SHA256["model"]:
+            raise SystemExit("refused: a stand-in run can't read the registered model or files")
     if not new.exists():
         raise SystemExit(f"refused: {new} doesn't exist yet")
-    record = record_input(new, out)
+    if args.record:
+        print(json.dumps(record_input(new, out, stand_in), indent=2))
+        return
+    record = recorded_input(new, out, stand_in)
+    code = None if stand_in else code_record()
+
     alone = games_from_csv([new])
-    outside = alone[(alone["game_date"] < SINCE) | (alone["game_date"] >= UNTIL)]
-    if len(outside):
-        raise SystemExit(f"refused: {len(outside)} games in {new} are dated outside 2027")
+    inside = alone["game_date"].ge(SINCE) & alone["game_date"].lt(UNTIL)
+    if (~inside).sum() > MAX_OUTSIDE * len(alone):  # another season's file, not stray games
+        raise SystemExit(f"refused: {(~inside).sum()} of {len(alone)} games are outside 2027")
+    if not stand_in and inside.sum() < MIN_GAMES:
+        raise SystemExit(f"refused: {inside.sum()} complete 2027 games, under {MIN_GAMES}")
     meta = json.loads(model_path.with_suffix(".json").read_text(encoding="utf-8"))
+    trained_on = meta["trained_on_patches"]
     model = joblib.load(model_path)
     games = games_from_csv([new, ref])  # as S18h: the new file, then the training season's
-    patches = sorted(alone["patch"].dropna().unique())
-    reports, codes = run_drift(games, meta["trained_on_patches"], model, patches, out)
-    training, batch = drift.split(games, meta["trained_on_patches"], since=SINCE, until=UNTIL)
+    training, batch = drift.split(games, trained_on, since=SINCE, until=UNTIL)
+    if not stand_in:
+        held = drift.split(games, trained_on, since="2026-01-01", until=SINCE)[1]
+        if (len(training), len(held)) != (TRAINING_GAMES, HELD_OUT_2026):
+            raise SystemExit(f"refused: 2026 reads as {len(training)} + {len(held)} games")
+    # Calibration first, in memory: a failure here (say, games without teams) shows nothing.
+    cal = calibration(batch, training, model, s.season_results(new, SINCE, UNTIL))
+    patches = sorted(alone.loc[inside, "patch"].dropna().unique())
+    reports, codes = run_drift(games, trained_on, model, patches, out)
     result = {
         "prereg": "docs/prereg-s18k-2027.md",
-        "stand_in": args.stand_in is not None,
+        "stand_in": stand_in,
         "input": record,
-        "model_sha256": s.sha256(model_path),
-        "2026_csv_sha256": s.sha256(ref),
+        "sha256": {
+            "model": s.sha256(model_path),
+            "model_json": s.sha256(model_path.with_suffix(".json")),
+            "2026_csv": s.sha256(ref),
+        },
+        "code": code,
         "bootstrap": BOOTSTRAP,
         "seed": SEED,
+        "games_outside_2027_left_out": int((~inside).sum()),
         "drift": drift_reading(reports, codes),
-        "calibration": calibration(batch, training, model, s.season_results(new, SINCE, UNTIL)),
+        "calibration": cal,
     }
     (out / "forward-2027.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"drift": result["drift"], "calibration": result["calibration"]}, indent=2))
+    print(json.dumps({"drift": result["drift"], "calibration": cal}, indent=2))
 
 
 if __name__ == "__main__":

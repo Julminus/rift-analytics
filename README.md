@@ -44,7 +44,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 203, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 206, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -213,7 +213,7 @@ games it wasn't trained on:
 
 ```bash
 uv run rift-analytics drift --model models/win15.joblib --patch 17.01   # exit 0 ok, 3 alert, 4 too few games
-uv run rift-analytics drift --since 2027-01-01 --csv data/raw/2027_LoL_esports_match_data_from_OraclesElixir.csv data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
+uv run rift-analytics drift --rule v2 --since 2026-08-01 --csv data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
 ```
 
 On the quickstart's synthetic file (`fixture`, default seed 13), `make drift` raises an alert (exit 3)
@@ -332,18 +332,21 @@ the two seasons' games differ (the log loss the model expects from its own proba
 2027 is still the forward test.
 
 **2027, registered before it exists.** The forward test is written down while Oracle's
-Elixir has no 2027 file ([`docs/prereg-s18k-2027.md`](docs/prereg-s18k-2027.md), S18k): the
-model and 2026 file by sha256, the 2027 file's sha256 recorded at its first read, and one run
-on the first download made on or after 2028-01-08. It repeats S18h's v2 drift run on the
-2027 season, each month and each patch, read by the same decision rule, and measures the
-calibration slope two ways: with the features as they come, and with each feature rescaled
-from 2027's spread to the training games' (S18i's post hoc rescale, now registered, with
-team-pair cluster intervals). Lead compression "replicates" only if the first slope is shown
-to differ from 1, the rescale removes at least half of that departure, and the rescaled
-slope's interval sits inside 0.85 to 1.15. If the drift verdict is "broke" or "part of 2027
-broke", the model is re-trained on 2027 by a procedure fixed in the same file, and the README
-says so. `uv run --no-sync python scripts/forward_2027.py` does all of it; it refuses to run
-before that date or on any other file, and its tests run it on a synthetic stand-in.
+Elixir has no 2027 file ([`docs/prereg-s18k-2027.md`](docs/prereg-s18k-2027.md), S18k, git
+tag `prereg-s18k`): the model and the 2026 file by sha256, and one run on the first download
+made on or after 2028-01-08. It repeats S18h's v2 drift run on the 2027 season, each month
+and each patch, read by the same decision rule, and measures the calibration slope two ways:
+with the features as they come, and with each feature rescaled from 2027's spread to the
+training games' (S18i's post hoc rescale, now registered, with team-pair cluster intervals).
+The lead-spread reading "replicates" only if the spread of the model's predictions moved by
+5% or more, the slope moved with it (its interval wholly on the side the spread predicts),
+and the rescaled slope's interval sits inside 0.85 to 1.15; a spread that moves while the
+slope stays near 1 reads "does not replicate". If the drift verdict is "broke" or "part of
+2027 broke", the model is re-trained on 2027 by a procedure fixed in the same file, and the
+README says so. `scripts/forward_2027.py` runs it in two steps: `--record` hashes the 2027
+file into `input.json`, which is committed and pushed, and then the analysis, which refuses
+to run before that date, before `input.json` is committed, or on any other file. Its tests
+run it on a synthetic stand-in. Until then, the drift command above is not run on 2027 games.
 
 ## The GraphQL API
 
