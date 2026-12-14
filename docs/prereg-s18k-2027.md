@@ -9,7 +9,8 @@ computed on 2027, what each result will mean, and what happens if the model brea
 
 The first version (`6e1bbc9`) was revised the same night after two independent reviews,
 still before any 2027 game exists; what changed and why is at the end. The registration is
-the version at the git tag **`prereg-s18k`**. From 2027-01-01 on, any change is an
+the version at the git tag **`prereg-s18k-final`** (an earlier tag, `prereg-s18k`, marks the
+first revision, `b128e4c`, before a third review's fixes). From 2027-01-01 on, any change is an
 amendment, labelled with its date and reason, and anything decided after the run is labelled
 post hoc.
 
@@ -62,16 +63,18 @@ Ahmad's to register himself.)
 2. `input.json` is committed and pushed on its own. GitHub's record of that push dates the
    file before any result exists.
 3. `uv run --locked python scripts/forward_2027.py` runs the analysis. It refuses unless
-   `input.json` is committed exactly as it is, and the 2027 file's sha256 matches it. So
+   `input.json` is committed exactly as it is (the script checks the commit; the push is
+   the person's step), and the 2027 file's sha256 matches it. So
    the analysis runs on the recorded file only, and swapping in another download means a
    new `input.json` commit, visible in git.
 
 The analysis also refuses if: the date (UTC) is before 2028-01-08; the model, its metadata
-or the 2026 file is missing or has another sha256; the git tag `prereg-s18k` is missing;
+or the 2026 file is missing or has another sha256; the git tag `prereg-s18k-final` is missing;
 more than 1% of the 2027 file's complete games are dated outside 2027 (another season's
-file); fewer than 5,000 complete 2027 games are left (2025 had 9,224, 2026 9,786; a reader
-that drops the games, say after a change of date format, would otherwise run on nothing);
-or the 2026 file no longer reads as 7,474 + 2,312 games. Up to 1% of games dated outside 2027
+file); the 2027 season batch (complete games with a patch, dated in 2027) has fewer than
+5,000 games (2025 had 9,224; a reader that drops the games, say after a change of date
+format, would otherwise run on nothing); the 2026 file, read alone, no longer gives
+7,474 training + 2,312 held-out games; or git is missing. Up to 1% of games dated outside 2027
 (a game near midnight, a stray from 2028) are left out, as the date filters do anyway, and
 their count is reported.
 
@@ -154,8 +157,9 @@ fit by maximum likelihood with no penalty (`analysis_s18.logit_fit`, as S18i):
 3. **the spread ratio** `c_eff`: the standard deviation of the model's `logit(p)` on the
    training games over its standard deviation on 2027's games (raw features). No result is
    used. Above 1, 2027's leads are narrower. Because the model's logit is linear in the
-   features, `c_eff` is the slope that the change of spread alone predicts, and `b_std` is
-   close to `b_raw / c_eff`.
+   features, `c_eff` is the slope that the change of spread alone predicts, and when the
+   four per-feature factors are similar `b_std` is close to `b_raw / c_eff` (on 2025, post
+   hoc: 1.178 / 1.275 = 0.92 against 0.944).
 
 Described, not part of a reading: the four per-feature factors, each feature's standard
 deviation on 2027 and on the training games, and the two standard deviations of `logit(p)`.
@@ -177,8 +181,10 @@ season's 15-minute leads are spread narrower or wider than the training games', 
 standard deviation they separate wins from losses as they did in training. So the slope
 should follow the spread: `b_raw` near `c_eff`, `b_std` near 1. On 2027, in this order:
 
-1. `c_eff` within 0.05 of 1: **not tested**. The spread hardly moved, so there is no
-   departure for it to predict (the numbers are reported).
+1. `c_eff` within 0.05 of 1: the spread hardly moved, so the hypothesis predicts a slope
+   near 1. If `b_raw`'s interval excludes 1 anyway: **does not replicate** (the slope
+   departed without the spread moving). Otherwise: **not tested** (no departure, nothing
+   for the spread to explain; the numbers are reported).
 2. otherwise, `b_raw`'s interval doesn't exclude 1 on the side the spread predicts (wholly
    above 1 when `c_eff` > 1, wholly below 1 when `c_eff` < 1): **does not replicate**. The
    spread moved and the slope didn't follow. This includes a slope that stays near 1 while
@@ -187,14 +193,15 @@ should follow the spread: `b_raw` near `c_eff`, `b_std` near 1. On 2027, in this
    by direction: narrower leads with a slope above 1 (**lead compression**, as on 2025), or
    wider leads with a slope below 1 (**lead expansion**).
 4. otherwise: **partly**: the slope moved the way the spread predicts, but not by the amount
-   (the standardised slope isn't shown to be near 1).
+   (the standardised slope isn't shown to be near 1). This includes a slope that moves much
+   further than the spread predicts.
 
 Why 0.15: a little under the departure S18i found on 2025 (0.18), so a standardised slope
 inside it means the spread accounts for a departure of 2025's size. Why 0.05: a results-free
 line, so that "not tested" depends on the games' spread, not on their results; on 2026's
 held-out games `c_eff` was 1.818 / 1.877 = 0.97, which would be "not tested". The rule and
 both margins were written after S18i's post hoc numbers were seen: on 2025 they read
-"replicates" (`c_eff` = 1.818 / 1.426 = 1.27; `b_raw` 1.122 to 1.226; `b_std` 0.899 to 0.982,
+"replicates" (`c_eff` = 1.818 / 1.426 = 1.28; `b_raw` 1.122 to 1.226; `b_std` 0.899 to 0.982,
 with fixed factors). That is why 2025 can't count as a test of it and 2027 can.
 
 **What "replicates" shows, and what it doesn't.** It shows that the model's calibration slope
@@ -214,7 +221,7 @@ S18i answered the second on 2025; repeating it on 2027 would be a separate regis
 any calibration reading: S18i's 2025 slope of 1.18 came with a model that was not shown to
 break.
 
-**Procedure**, after the run, with 2027 complete, with the code at the tag `prereg-s18k`
+**Procedure**, after the run, with 2027 complete, with the code at the tag `prereg-s18k-final`
 (or later, with each change named):
 
 1. a fresh database holding the 2027 file alone (`rift-analytics migrate`, `rift-analytics
@@ -288,6 +295,12 @@ than it should be, and this version changes it, still before any 2027 game exist
 - **Pre-registered fallbacks** for stray out-of-year games (up to 1%: left out and counted),
   a floor of 5,000 games, and the 2026 file's game counts, instead of open-ended amendments.
 - **The stand-in can't read the registered model.**
+- After a third, fresh review of these fixes: the 2026 game counts are taken from the 2026
+  file alone (a stray 2027-file game dated 2026 would have made the registered run refuse);
+  a slope that departs from 1 while the spread stays put now reads "does not replicate"; the
+  game floor applies to the season batch; the tag's commit and untracked code files are
+  recorded; a missing git is a refusal; a test runs the registered path end to end with git,
+  the date and the sha256s faked.
 - The failure clauses name the first complete run as the registered result and define a bug;
   re-training's step 4 says the point estimate decides; a drift error inside `check` exits 1
   as the command does; other uses of 2027 data are logged as they happen.

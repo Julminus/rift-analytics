@@ -14,8 +14,9 @@ The analysis writes:
    forward-2027.json.
 
 It refuses to run before 2028-01-08, on any model or 2026 file but the registered ones
-(sha256), on a 2027 file other than the one recorded in a committed input.json, on a file
-with more than 1% of its games dated outside 2027, or on fewer than 5,000 2027 games.
+(sha256), on a 2026 file that no longer reads as 7,474 + 2,312 games, without the git tag
+prereg-s18k-final, on a 2027 file other than the one recorded in a committed input.json, on a file
+with more than 1% of its games dated outside 2027, or on a 2027 batch under 5,000 games.
 `--stand-in DIR` runs the same code on DIR's synthetic files (for the tests): it skips the
 date, sha256, git and size checks, refuses the registered model and 2026 file, and writes to
 DIR/out.
@@ -55,7 +56,7 @@ SHA256 = {
     "model_json": "16097d90676c184956483586bf4d38b0ed21bee5bbf254be2e98694a2eb2368b",
     "2026_csv": "37833c6e53d612220c52b48a7ef27ad92e8cc11bf74478850cd7daad4d5d2d3a",
 }
-TAG = "prereg-s18k"  # the registered code; any later change to CODE is listed in the result
+TAG = "prereg-s18k-final"  # the registered code; any later change to CODE is listed in the result
 CODE = [
     "scripts/forward_2027.py",
     "scripts/calibration_s18i.py",
@@ -79,7 +80,10 @@ def today() -> date:
 
 
 def git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    try:
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        raise SystemExit("refused: the registered run needs git") from None
 
 
 def k_for(m: int) -> int:
@@ -134,6 +138,8 @@ def lead_reading(c_eff: float, ci_raw: list[float], ci_std: list[float]) -> str:
     logit on the training games over its SD on 2027 (no result used): the slope the spread
     alone predicts. Above 1, 2027's leads are narrower."""
     if abs(c_eff - 1) < MIN_SPREAD_CHANGE:
+        if ci_raw[0] > 1 or ci_raw[1] < 1:
+            return "does not replicate: the slope departed from 1 without the spread moving"
         return "not tested: 2027's spread of predictions is within 5% of the training games'"
     if not (ci_raw[0] > 1 if c_eff > 1 else ci_raw[1] < 1):
         return "does not replicate: the spread moved and the slope did not follow it"
@@ -189,7 +195,9 @@ def code_record() -> dict[str, Any]:
     if git("rev-parse", "--verify", "--quiet", f"refs/tags/{TAG}").returncode:
         raise SystemExit(f"refused: no git tag {TAG}; fetch it (git fetch --tags)")
     changed = git("diff", "--name-only", TAG, "--", *CODE).stdout.split()
+    changed += git("ls-files", "--others", "--exclude-standard", "--", *CODE).stdout.split()
     return {
+        "tag_commit": git("rev-parse", f"{TAG}^{{commit}}").stdout.strip(),
         "commit": git("rev-parse", "HEAD").stdout.strip(),
         "changed_since_registration": changed,
         "versions": {p: version(p) for p in ("numpy", "pandas", "scikit-learn", "joblib")},
@@ -323,17 +331,18 @@ def main(argv: list[str] | None = None) -> None:
     inside = alone["game_date"].ge(SINCE) & alone["game_date"].lt(UNTIL)
     if (~inside).sum() > MAX_OUTSIDE * len(alone):  # another season's file, not stray games
         raise SystemExit(f"refused: {(~inside).sum()} of {len(alone)} games are outside 2027")
-    if not stand_in and inside.sum() < MIN_GAMES:
-        raise SystemExit(f"refused: {inside.sum()} complete 2027 games, under {MIN_GAMES}")
     meta = json.loads(model_path.with_suffix(".json").read_text(encoding="utf-8"))
     trained_on = meta["trained_on_patches"]
     model = joblib.load(model_path)
     games = games_from_csv([new, ref])  # as S18h: the new file, then the training season's
     training, batch = drift.split(games, trained_on, since=SINCE, until=UNTIL)
     if not stand_in:
-        held = drift.split(games, trained_on, since="2026-01-01", until=SINCE)[1]
-        if (len(training), len(held)) != (TRAINING_GAMES, HELD_OUT_2026):
-            raise SystemExit(f"refused: 2026 reads as {len(training)} + {len(held)} games")
+        # From the 2026 file alone: a stray 2027-file game dated 2026 mustn't count here.
+        reads = drift.split(games_from_csv([ref]), trained_on)
+        if tuple(map(len, reads)) != (TRAINING_GAMES, HELD_OUT_2026):
+            raise SystemExit(f"refused: 2026 reads as {len(reads[0])} + {len(reads[1])} games")
+        if len(batch) < MIN_GAMES:
+            raise SystemExit(f"refused: {len(batch)} games in the 2027 batch, under {MIN_GAMES}")
     # Calibration first, in memory: a failure here (say, games without teams) shows nothing.
     cal = calibration(batch, training, model, s.season_results(new, SINCE, UNTIL))
     patches = sorted(alone.loc[inside, "patch"].dropna().unique())

@@ -4,6 +4,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import shutil
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -204,6 +206,61 @@ def test_the_registered_run_refuses_early_and_on_other_files(
         f.main([])
 
 
+def test_the_registered_path_with_git_faked(
+    ran: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The registered run end to end on the stand-in's files in the registered layout, with
+    the sha256s, the date and git faked; one 2027 game dated 2026 is left out, not counted
+    as a 2026 game."""
+    monkeypatch.chdir(tmp_path)
+    f.RAW.mkdir(parents=True)
+    f.MODEL.parent.mkdir(parents=True)
+    new = pd.read_csv(ran / f.NEW_NAME, dtype=str, keep_default_na=False)
+    new.loc[new["gameid"].eq(new["gameid"].iloc[0]), "date"] = "2026-12-31 20:00:00"
+    new.to_csv(f.RAW / f.NEW_NAME, index=False)
+    shutil.copy(ran / f.REF_NAME, f.RAW / f.REF_NAME)
+    shutil.copy(ran / "win15.joblib", f.MODEL)
+    patches = json.loads((ran / "win15.json").read_text())["trained_on_patches"]
+    trained = patches[:-2]  # the last two stand-in patches play 2026's held-out games
+    f.MODEL.with_suffix(".json").write_text(json.dumps({"trained_on_patches": trained}))
+    for key, path in (
+        ("model", f.MODEL),
+        ("model_json", f.MODEL.with_suffix(".json")),
+        ("2026_csv", f.RAW / f.REF_NAME),
+    ):
+        monkeypatch.setitem(f.SHA256, key, f.s.sha256(path))
+    reads = f.drift.split(games_from_csv([f.RAW / f.REF_NAME]), trained)
+    monkeypatch.setattr(f, "TRAINING_GAMES", len(reads[0]))
+    monkeypatch.setattr(f, "HELD_OUT_2026", len(reads[1]))
+    monkeypatch.setattr(f, "MIN_GAMES", 1_000)
+    monkeypatch.setattr(f, "BOOTSTRAP", 20)
+    monkeypatch.setattr(f, "today", lambda: date(2028, 1, 8))
+    calls: list[tuple[str, ...]] = []
+    tag = 0
+
+    def fake_git(*args: str) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        code = tag if args[:2] == ("rev-parse", "--verify") else 0
+        return subprocess.CompletedProcess(args, code, "abc\n", "")
+
+    monkeypatch.setattr(f, "git", fake_git)
+    f.main(["--record"])
+    f.main([])
+    result = json.loads((f.OUT / "forward-2027.json").read_text())
+    assert result["games_outside_2027_left_out"] == 1
+    assert result["code"]["tag_commit"] == "abc"
+    assert ("ls-files", "--error-unmatch", str(f.OUT / "input.json")) in calls
+    monkeypatch.setattr(f, "MIN_GAMES", 10**6)
+    with pytest.raises(SystemExit, match="under 1000000"):
+        f.main([])
+    monkeypatch.setattr(f, "TRAINING_GAMES", len(reads[0]) + 1)
+    with pytest.raises(SystemExit, match="2026 reads as"):
+        f.main([])
+    tag = 1
+    with pytest.raises(SystemExit, match="no git tag"):
+        f.main([])
+
+
 def test_a_stand_in_cant_read_the_registered_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -259,7 +316,10 @@ def test_lead_reading() -> None:
     assert f.lead_reading(0.7, [0.62, 0.72], [0.9, 1.05]) == (
         "replicates: wider leads, slope below 1 (lead expansion)"
     )
-    assert f.lead_reading(1.03, [1.1, 1.3], [1.05, 1.25]).startswith("not tested")
+    assert f.lead_reading(1.03, [0.95, 1.1], [0.93, 1.07]).startswith("not tested")
+    assert f.lead_reading(1.03, [1.1, 1.3], [1.05, 1.25]) == (
+        "does not replicate: the slope departed from 1 without the spread moving"
+    )
     assert f.lead_reading(1.25, [0.95, 1.08], [0.8, 0.9]).startswith("does not replicate")
     assert f.lead_reading(1.25, [0.8, 0.9], [0.7, 0.8]).startswith("does not replicate")
     assert f.lead_reading(1.25, [1.05, 1.15], [0.84, 0.95]).startswith("partly")
