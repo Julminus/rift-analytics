@@ -16,10 +16,20 @@ As registered in [`../../prereg-s18h-drift-2025.md`](../../prereg-s18h-drift-202
 commit `8ceb4e2`, ran `rift-analytics drift --rule v2 --model models/oe2026/win15.joblib` on
 the 2025 Oracle's Elixir file as downloaded, read with the 2026 file. The model's sha256
 matched the registered one (`c599b9d7…`). The reader parsed the 2025 file as it was; no code
-changed between the registration and the run. Every file in this folder is the script's
-output, committed unedited at `9fb2fae` (the pre-commit hook normalised line endings only):
-one JSON report per batch, and each batch's exit code in `exit-codes.txt` (0 ok, 3 alert, 4
-too few games). No batch exited 1.
+changed between the registration and the run. Every other file in this folder is the
+script's output, committed unedited at `9fb2fae` (the pre-commit hook normalised line endings
+only): one JSON report per batch, and each batch's exit code in `exit-codes.txt` (0 ok, 3
+alert, 4 too few games). No batch exited 1.
+
+- **Input file:** `2025_LoL_esports_match_data_from_OraclesElixir.csv`, sha256
+  `882245414e94e13a9c70f14ed1047a36bffe2279f29526bffe884130d4aaf592`, 79,186,324 bytes,
+  downloaded 2026-12-14 05:17 (UTC+7). Oracle's Elixir republishes its files, so a fresh
+  download may differ.
+- **Games:** the 9,224 are the 2025 games with complete data and a patch, filtered the same
+  way as training (`model.games_from_csv`).
+- **Order, checked outside this machine:** GitHub created the CI run for the registration
+  commit `8ceb4e2` at 2026-12-13T19:48:50Z, before the 2025 file existed here (05:17 UTC+7
+  is 22:17Z).
 
 ## The verdict, step by step (part 3's order)
 
@@ -29,6 +39,11 @@ too few games). No batch exited 1.
    Not "part of 2025 broke".
 3. **Season through A only?** No: its largest PSI is 0.10. Not "the game moved".
 4. So: **not shown to break.**
+
+Part 2 also expected months and patches to alert about as often as 2026's unchanged batches.
+Months: 0 of 10. Patches with 400+ games: 1 of 11 (15.17, through A only). On 2026's 400
+unchanged batches A never fired (the search's 5 alerts were all B, the held-out 2 both C), so
+15.17 is more likely a real shift in a feature than a false alarm.
 
 ## The season
 
@@ -68,8 +83,10 @@ Patches overlap the months, so the registration reports them and doesn't count t
 the 24 patches had 400+ games; one alerted, 15.17, through A only (`xp_diff_15` PSI 0.263),
 with B and C quiet. The small patches at the end of the year (15.20 to 15.24, 19 to 192
 games) list PSIs up to 0.998 and, for 15.24, a C reason. They are under 400 games and not
-judged; on 2026, S18f saw the same on its small batches, which is what a handful of games
-does to a 10-bin PSI.
+judged. They are also larger than what 2026's small batches showed at these sizes: there,
+PSIs over 0.25 appeared only at 32 games or fewer (16.22, 16.23, December), and November's
+109 games peaked at 0.13. In 2025, 15.20 has 0.28 on 192 games, 15.21 0.72 on 60 and 15.24
+0.96 on 75. That may be a real end-of-year shift; it is not tested.
 
 | Patch | Games | Verdict | Excess log loss (95% interval) | Calibration-in-the-large (95% interval) | Largest PSI |
 |---|---|---|---|---|---|
@@ -104,28 +121,40 @@ does to a 10-bin PSI.
 
 Everything below was noticed after the run. None of it changes the verdict above.
 
-**The model is somewhat under-confident on 2025.** Excess log loss is negative on the season
+**Consistent with under-confidence on 2025.** Excess log loss is negative on the season
 (−0.0295, −0.0372 to −0.0220) and in every judged month, from −0.0128 (June) to −0.0411
 (April). In six of the ten (February, April, May, July, August, September) the whole
-interval is below 0. All 11 judged patches are negative too, five of them with the whole
-interval below 0. Negative excess means the log loss is lower than the model expects from
-its own probabilities: the games went the way it leaned more often than its probabilities
-said. The plain reading is that its probabilities on 2025 sit too close to 50%. Rule B
-alerts only on excess of +0.02 or more (a model doing worse than it expects); it is
-one-sided by design, so it doesn't watch for this, and the registration says nothing about
-what it would mean. On 2026's held-out games the same number was +0.0102 (−0.0093 to
-0.0297; [`../drift-s18f.json`](../drift-s18f.json), `windows.all_held_out`), so the sign
-changed between seasons. This run has no calibration slope, which would show the
-under-confidence directly; it is not measured here.
+interval is below 0. All 11 patches with 400+ games are negative too, five of them with the
+whole interval below 0. Negative excess is a calibration error, not "better than expected":
+the log loss is lower than the model's own probabilities predict, so the games went the way
+it leaned more often than it said. That is consistent with under-confidence (probabilities
+too close to 50%); the calibration slope, which would show it directly, was not measured.
 
-**It is still worse on 2025 than on its own season.** Log loss 0.516 and ROC AUC 0.820,
-against 0.496 and 0.835 on its 7,474 training games. That reference is in-sample, so some
-gap is expected. Against 2026's 2,312 held-out games (log loss 0.503, ROC AUC 0.830; the
-main README's Results table and [`../model-s18.json`](../model-s18.json)) 2025 is also
-worse, by 0.013 in log loss and 0.010 in AUC, with no interval on either difference. This
-and the negative excess can both hold: the log loss the model expects on 2025 (0.516 +
-0.0295, about 0.546) is higher than what it got, because its probabilities there sit nearer
-50%, and the games were still harder to call than 2026's.
+- A shift in the base rate is ruled out: calibration-in-the-large is about 0 (−0.0002), and
+  blue won 53.3% of 2025's games against 53.9% of 2026's held-out ones.
+- A different mix of games could produce the same pattern: for instance more mismatched
+  teams, where strength drives both the lead at 15 and the result. That is not tested.
+- On 2026's held-out games the same number was indistinguishable from 0 (+0.0102, −0.0093 to
+  0.0297; [`../drift-s18f.json`](../drift-s18f.json), `windows.all_held_out`); 2025's is
+  clearly below 0.
+- Rule B alerts only on excess of +0.02 or more (a model doing worse than it expects). It is
+  one-sided by design, so it doesn't watch for this, and the registration says nothing about
+  what it would mean.
+- The bootstrap treats games as independent. They cluster by team, series and league, so
+  every interval here is somewhat too narrow. That doesn't threaten the verdict (B's upper
+  bound on the season, −0.022, is far from +0.02), but it weakens "six of ten months wholly
+  below 0" as independent evidence; the months are parts of one season.
+
+**Log loss and AUC: not distinguishable from 2026's held-out games.** On 2025 log loss is
+0.516 and ROC AUC 0.820. Against 2026's 2,312 held-out games (0.503 and 0.830; the main
+README's Results table and [`../model-s18.json`](../model-s18.json)) that is 0.013 higher log
+loss and 0.010 lower AUC, and both 2025 values lie inside 2026's held-out 95% intervals (log
+loss 0.482 to 0.522, AUC 0.815 to 0.846; `drift-s18f.json`, `windows.all_held_out`): not
+distinguishable. The comparison with the training games (0.496 and 0.835) is in-sample, so
+it says little. And the two seasons' games differ: the log loss the model expects from its
+own probabilities is about 0.546 on 2025 (0.516 + 0.0295) and about 0.493 on 2026's
+held-out games (0.503 − 0.0102). Raw log loss and AUC across seasons measure the games as
+much as the model.
 
 **2025 is the season before the model's, not after it.** As part 2 of the registration says,
 this tests whether the 2026 model carries to another season. It is not a test of the next
@@ -133,5 +162,4 @@ one; 2027's games are.
 
 **`xp_diff_15` moved in the second half of the year.** Its PSI is 0.06 to 0.11 in January to
 July, 0.17 to 0.21 in August and September and 0.14 in October, and 0.21 to 0.26 on patches
-15.15 to 15.17.
-Only 15.17 crossed 0.25. B and C stayed quiet throughout.
+15.15 to 15.17. Only 15.17 crossed 0.25. B and C stayed quiet throughout.

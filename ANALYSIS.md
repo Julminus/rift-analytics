@@ -200,7 +200,8 @@ calibration interval just excluding 0, 16.16 and August with blue winning 3.3 an
 more than predicted, 16.17 and September 3.5 and 3.6 points less; after looking at nine
 windows, that is a weak signal, and it is under the rule's 5-point line (the README's
 "Watching for drift" has the full table). On the 2025 season, under a v2 rule registered
-first, it found the model not shown to break, and (post hoc) somewhat under-confident there
+first, it found the model not shown to break; post hoc, its negative excess log loss there is consistent with
+under-confidence (probabilities too close to 50%; calibration slope not measured)
 ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). For 2027 it
 is the first thing to run.
 
