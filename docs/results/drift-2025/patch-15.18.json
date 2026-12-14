@@ -1,0 +1,59 @@
+{
+  "rule": "v2",
+  "games": 182,
+  "reference_games": 7474,
+  "verdict": "too few games",
+  "alert": false,
+  "reasons": [],
+  "feature_psi": {
+    "gold_diff_15": 0.0857,
+    "xp_diff_15": 0.1005,
+    "cs_diff_15": 0.1415,
+    "kill_diff_15": 0.0756
+  },
+  "performance": {
+    "log_loss": {
+      "value": 0.488,
+      "ci95": [
+        0.4342,
+        0.5442
+      ]
+    },
+    "brier": {
+      "value": 0.1632,
+      "ci95": [
+        0.1402,
+        0.1881
+      ]
+    },
+    "calibration_in_the_large": {
+      "value": -0.0081,
+      "ci95": [
+        -0.067,
+        0.0524
+      ]
+    },
+    "excess_log_loss": {
+      "value": -0.0553,
+      "ci95": [
+        -0.0963,
+        -0.0073
+      ]
+    },
+    "roc_auc": {
+      "value": 0.8418,
+      "ci95": [
+        0.7803,
+        0.8929
+      ]
+    }
+  },
+  "reference_performance": {
+    "log_loss": 0.4963,
+    "brier": 0.1654,
+    "calibration_in_the_large": 0.0,
+    "excess_log_loss": -0.0002,
+    "roc_auc": 0.8348
+  },
+  "blue_win_rate": 0.5
+}
