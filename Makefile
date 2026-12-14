@@ -13,7 +13,7 @@ help:
 	@echo "lint       ruff check + format check"
 	@echo "format     apply ruff fixes and formatting"
 	@echo "typecheck  mypy (strict) on src/"
-	@echo "test       pytest with coverage (needs make db; the Postgres tests skip without it)"
+	@echo "test       pytest with coverage (needs make db; without it the Postgres tests skip and coverage fails)"
 	@echo "fetch      download YEAR=$(YEAR) from Oracle's Elixir into data/raw"
 	@echo "fixture    write a synthetic 2,000-game CSV to data/raw/fixture.csv"
 	@echo "migrate    create or upgrade the star schema"

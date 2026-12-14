@@ -439,7 +439,7 @@ Needs [uv](https://docs.astral.sh/uv/) and Docker.
 uv sync
 docker compose up -d --wait postgres     # Postgres 17 on 127.0.0.1:5433
 uv run rift-analytics migrate            # create the star schema
-uv run rift-analytics fetch 2026         # into data/raw/ (or: uv run rift-analytics fixture)
+uv run rift-analytics fetch 2026         # into data/raw/ (or a synthetic file: see below)
 uv run rift-analytics load data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
 ```
 
@@ -450,9 +450,11 @@ again on the same file and nothing changes.
 If `fetch` reports Google Drive's download quota, download the year's CSV by hand from
 <https://oracleselixir.com/tools/downloads> into `data/raw/`. `uv run rift-analytics fixture
 --games 2000` writes a synthetic file in the same layout instead (fictional leagues, teams
-and players).
+and players) to `data/raw/fixture.csv`; load it with `uv run rift-analytics load
+data/raw/fixture.csv`.
 
-Other commands: `make test` (needs `make db`; without it the Postgres tests skip),
+Other commands: `make test` (needs `make db`; without it the Postgres tests skip and the
+run fails its 90% coverage floor, while `uv run pytest` runs the rest without the floor),
 `make lint`, `make typecheck`, `make measure`. Without uv, the CLI also runs in Docker:
 `docker compose run --rm cli migrate`, then `docker compose run --rm cli load
 /data/raw/<file>.csv` (in Git Bash, prefix it with `MSYS_NO_PATHCONV=1`).
