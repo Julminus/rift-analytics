@@ -354,6 +354,11 @@ written first and served as is (Ariadne binds resolvers to it).
 }
 ```
 
+The league and team ids above are from the 2026 file, and patch 14.10 from the synthetic one
+(2026's are 16.01 to 16.23). On the synthetic file the whole query fails (`data` is null:
+"unknown team ..."); there, use `league: "FXL North"` and team ids such as `fx:team:002` and
+`fx:team:006`.
+
 - **No N+1 queries.** Each request gets its own DataLoaders (teams, players, champions,
   leagues, patches, a game's two sides, a side's players, and a team's or a player's own
   games, paged with `row_number()` per owner), so nested fields are fetched in batches.
