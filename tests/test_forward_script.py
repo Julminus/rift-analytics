@@ -218,7 +218,9 @@ def test_the_registered_path_with_git_faked(
     new = pd.read_csv(ran / f.NEW_NAME, dtype=str, keep_default_na=False)
     new.loc[new["gameid"].eq(new["gameid"].iloc[0]), "date"] = "2026-12-31 20:00:00"
     new.to_csv(f.RAW / f.NEW_NAME, index=False)
-    shutil.copy(ran / f.REF_NAME, f.RAW / f.REF_NAME)
+    ref = pd.read_csv(ran / f.REF_NAME, dtype=str, keep_default_na=False)
+    ref["date"] = ref["date"].str.replace("2024-", "2026-", n=1)  # dated as 2026's file
+    ref.to_csv(f.RAW / f.REF_NAME, index=False)
     shutil.copy(ran / "win15.joblib", f.MODEL)
     patches = json.loads((ran / "win15.json").read_text())["trained_on_patches"]
     trained = patches[:-2]  # the last two stand-in patches play 2026's held-out games
@@ -253,6 +255,7 @@ def test_the_registered_path_with_git_faked(
     monkeypatch.setattr(f, "MIN_GAMES", 10**6)
     with pytest.raises(SystemExit, match="under 1000000"):
         f.main([])
+    monkeypatch.setattr(f, "MIN_GAMES", 1_000)
     monkeypatch.setattr(f, "TRAINING_GAMES", len(reads[0]) + 1)
     with pytest.raises(SystemExit, match="2026 reads as"):
         f.main([])

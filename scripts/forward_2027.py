@@ -71,7 +71,7 @@ BOOTSTRAP = 1_000
 EQUIVALENCE = (0.85, 1.15)  # the standardised slope's interval must sit inside this
 MIN_SPREAD_CHANGE = 0.05  # c_eff within this of 1: the spread didn't move, nothing to test
 MAX_OUTSIDE = 0.01  # more of the file's games dated outside 2027 than this: refused
-MIN_GAMES = 5_000  # fewer complete 2027 games: refused (2025 had 9,224, 2026 9,786)
+MIN_GAMES = 5_000  # a smaller 2027 season batch: refused (2025's had 9,224 games)
 TRAINING_GAMES, HELD_OUT_2026 = 7_474, 2_312  # the 2026 file must still read as in S18f-S18i
 
 
@@ -335,6 +335,8 @@ def main(argv: list[str] | None = None) -> None:
     trained_on = meta["trained_on_patches"]
     model = joblib.load(model_path)
     games = games_from_csv([new, ref])  # as S18h: the new file, then the training season's
+    if not stand_in and inside.sum() < MIN_GAMES:  # before split, which fails on no game
+        raise SystemExit(f"refused: {inside.sum()} complete 2027 games, under {MIN_GAMES}")
     training, batch = drift.split(games, trained_on, since=SINCE, until=UNTIL)
     if not stand_in:
         # From the 2026 file alone: a stray 2027-file game dated 2026 mustn't count here.

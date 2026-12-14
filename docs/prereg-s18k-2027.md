@@ -71,7 +71,8 @@ Ahmad's to register himself.)
 The analysis also refuses if: the date (UTC) is before 2028-01-08; the model, its metadata
 or the 2026 file is missing or has another sha256; the git tag `prereg-s18k-final` is missing;
 more than 1% of the 2027 file's complete games are dated outside 2027 (another season's
-file); the 2027 season batch (complete games with a patch, dated in 2027) has fewer than
+file); the file holds fewer than 5,000 complete 2027 games, or the 2027 season batch (complete
+games with a patch outside the training patches, dated in 2027) has fewer than
 5,000 games (2025 had 9,224; a reader that drops the games, say after a change of date
 format, would otherwise run on nothing); the 2026 file, read alone, no longer gives
 7,474 training + 2,312 held-out games; or git is missing. Up to 1% of games dated outside 2027
@@ -301,6 +302,12 @@ than it should be, and this version changes it, still before any 2027 game exist
   game floor applies to the season batch; the tag's commit and untracked code files are
   recorded; a missing git is a refusal; a test runs the registered path end to end with git,
   the date and the sha256s faked.
+- After the tag `prereg-s18k-final`, the same night, a fourth review found one bug: a 2027
+  file the reader empties stopped with a traceback, not a refusal. The fix (a floor on the
+  file's complete 2027 games, before the batch is split) is in its own commit after the tag,
+  so the run's code record will list `scripts/forward_2027.py` as changed; this is that
+  change. The same commit makes the registered-path test date its 2026 stand-in in 2026, so
+  it fails on the earlier count logic.
 - The failure clauses name the first complete run as the registered result and define a bug;
   re-training's step 4 says the point estimate decides; a drift error inside `check` exits 1
   as the command does; other uses of 2027 data are logged as they happen.
