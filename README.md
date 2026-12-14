@@ -561,8 +561,8 @@ checked against the results files, not against the games.
 1. **Test the LEC hypothesis on another year.** 2026 hints that LEC games swing more
    (the flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues
    with 60+ such games), but it was noticed in
-   the same data it would be tested on. The 2025 file (Google Drive refused it so far) is
-   the out-of-sample test: state the prediction, then run it.
+   the same data it would be tested on. The 2025 file (downloaded on 2026-12-14; only the
+   league-blind drift run has read it so far) is the out-of-sample test: state the prediction, then run it.
 2. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break. The check is built and
