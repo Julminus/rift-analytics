@@ -1,0 +1,146 @@
+{
+  "prereg": "docs/prereg-s18i-calibration-2025.md",
+  "model_sha256": "c599b9d7e6126a126f9b025f6c78529510c98e1054ceadfcd32fcb20dd736446",
+  "csv_sha256": {
+    "2025": "882245414e94e13a9c70f14ed1047a36bffe2279f29526bffe884130d4aaf592",
+    "2026": "37833c6e53d612220c52b48a7ef27ad92e8cc11bf74478850cd7daad4d5d2d3a"
+  },
+  "bootstrap": 1000,
+  "seeds": {
+    "2025": 18,
+    "2026": 19
+  },
+  "min_prior_games": 10,
+  "elo_k": 20,
+  "seasons": {
+    "2025": {
+      "games": 9224,
+      "rated_games": 6908,
+      "clusters": 1958,
+      "intercept": {
+        "value": -0.0183,
+        "ci95": [
+          -0.0618,
+          0.0309
+        ]
+      },
+      "slope": {
+        "value": 1.1775,
+        "ci95": [
+          1.1214,
+          1.2254
+        ]
+      },
+      "slope_rated_without_elo": {
+        "value": 1.1328,
+        "ci95": [
+          1.0751,
+          1.1875
+        ]
+      },
+      "slope_rated_with_elo": {
+        "value": 1.0663,
+        "ci95": [
+          1.005,
+          1.1249
+        ]
+      },
+      "elo_per_100": {
+        "value": 0.4728,
+        "ci95": [
+          0.3985,
+          0.5449
+        ]
+      },
+      "slope_ci95_game_level": [
+        1.1282,
+        1.2294
+      ],
+      "reading": "under-confident",
+      "described_on_rated_games": {
+        "sd_elo_diff": 98.12,
+        "sd_logit_p": 1.3848,
+        "corr_elo_diff_logit_p": 0.3328
+      }
+    },
+    "2026": {
+      "games": 2312,
+      "rated_games": 2085,
+      "clusters": 653,
+      "intercept": {
+        "value": -0.049,
+        "ci95": [
+          -0.149,
+          0.0524
+        ]
+      },
+      "slope": {
+        "value": 0.9602,
+        "ci95": [
+          0.875,
+          1.0508
+        ]
+      },
+      "slope_rated_without_elo": {
+        "value": 0.9484,
+        "ci95": [
+          0.8634,
+          1.0408
+        ]
+      },
+      "slope_rated_with_elo": {
+        "value": 0.9061,
+        "ci95": [
+          0.8206,
+          1.0003
+        ]
+      },
+      "elo_per_100": {
+        "value": 0.3807,
+        "ci95": [
+          0.288,
+          0.4951
+        ]
+      },
+      "slope_ci95_game_level": [
+        0.8838,
+        1.0515
+      ],
+      "reading": "slope not shown to differ from 1",
+      "described_on_rated_games": {
+        "sd_elo_diff": 112.09,
+        "sd_logit_p": 1.8522,
+        "corr_elo_diff_logit_p": 0.3806
+      }
+    }
+  },
+  "differences_2025_minus_2026": {
+    "slope": {
+      "value": 0.2173,
+      "ci95": [
+        0.1144,
+        0.3161
+      ]
+    },
+    "D0_slope_rated_without_elo": {
+      "value": 0.1844,
+      "ci95": [
+        0.0742,
+        0.2897
+      ]
+    },
+    "D1_slope_rated_with_elo": {
+      "value": 0.1602,
+      "ci95": [
+        0.049,
+        0.2701
+      ]
+    }
+  },
+  "readings": {
+    "q1_2025": "under-confident",
+    "q1_2026_held_out": "slope not shown to differ from 1",
+    "q1_between_seasons": "more under-confident on 2025 than on 2026's held-out games",
+    "q2": "the gap persists after team strength"
+  }
+}
