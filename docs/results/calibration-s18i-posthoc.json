@@ -1,0 +1,293 @@
+{
+  "post_hoc": "every number here is post hoc, not registered",
+  "bootstrap": 1000,
+  "seeds": {
+    "2025": 18,
+    "2026": 19
+  },
+  "feature_spread": {
+    "2025": {
+      "games": 9224,
+      "sd_gold_diff_15": 2559.66,
+      "sd_xp_diff_15": 1934.52,
+      "sd_cs_diff_15": 37.8,
+      "sd_kill_diff_15": 3.67,
+      "sd_logit_p": 1.4259,
+      "mean_total_gold_15": 49954.8,
+      "mean_total_kills_15": 8.91,
+      "games_without_totals": 0
+    },
+    "training": {
+      "games": 7474,
+      "sd_gold_diff_15": 3129.86,
+      "sd_xp_diff_15": 2564.63,
+      "sd_cs_diff_15": 46.94,
+      "sd_kill_diff_15": 4.26,
+      "sd_logit_p": 1.8183,
+      "mean_total_gold_15": 53296.5,
+      "mean_total_kills_15": 9.9,
+      "games_without_totals": 0
+    },
+    "2026_held_out": {
+      "games": 2312,
+      "sd_gold_diff_15": 3270.17,
+      "sd_xp_diff_15": 2671.8,
+      "sd_cs_diff_15": 45.47,
+      "sd_kill_diff_15": 4.72,
+      "sd_logit_p": 1.8769,
+      "mean_total_gold_15": 53571.2,
+      "mean_total_kills_15": 10.85,
+      "games_without_totals": 0
+    }
+  },
+  "seasons": {
+    "2025": {
+      "games": 9224,
+      "unrated_games": 2316,
+      "rated_games_min20": 5177,
+      "rated_games_min40": 2761,
+      "rated_games_aug_dec": 2429,
+      "games_jan_jul": 6541,
+      "games_close": 6797,
+      "slope": {
+        "value": 1.1775,
+        "ci95": [
+          1.1222,
+          1.2258
+        ]
+      },
+      "slope_rescaled": {
+        "value": 0.9435,
+        "ci95": [
+          0.8992,
+          0.9823
+        ]
+      },
+      "slope_unrated": {
+        "value": 1.3161,
+        "ci95": [
+          1.2079,
+          1.4301
+        ]
+      },
+      "b0": {
+        "value": 1.1328,
+        "ci95": [
+          1.0744,
+          1.1876
+        ]
+      },
+      "b1": {
+        "value": 1.0663,
+        "ci95": [
+          1.0051,
+          1.1247
+        ]
+      },
+      "b0_min20": {
+        "value": 1.1698,
+        "ci95": [
+          1.0984,
+          1.2384
+        ]
+      },
+      "b1_min20": {
+        "value": 1.1087,
+        "ci95": [
+          1.0344,
+          1.1763
+        ]
+      },
+      "b0_min40": {
+        "value": 1.1155,
+        "ci95": [
+          1.0272,
+          1.2088
+        ]
+      },
+      "b1_min40": {
+        "value": 1.0712,
+        "ci95": [
+          0.9781,
+          1.1666
+        ]
+      },
+      "b0_aug_dec": {
+        "value": 1.143,
+        "ci95": [
+          1.0455,
+          1.2382
+        ]
+      },
+      "b1_aug_dec": {
+        "value": 1.1051,
+        "ci95": [
+          1.0056,
+          1.2005
+        ]
+      },
+      "slope_jan_jul": {
+        "value": 1.1851,
+        "ci95": [
+          1.1181,
+          1.2423
+        ]
+      },
+      "slope_aug_dec": {
+        "value": 1.158,
+        "ci95": [
+          1.0678,
+          1.2484
+        ]
+      },
+      "slope_close": {
+        "value": 1.1261,
+        "ci95": [
+          1.0478,
+          1.1951
+        ]
+      },
+      "slope_lopsided": {
+        "value": 1.2352,
+        "ci95": [
+          1.1582,
+          1.3187
+        ]
+      }
+    },
+    "2026": {
+      "games": 2312,
+      "unrated_games": 227,
+      "rated_games_min20": 1952,
+      "rated_games_min40": 1571,
+      "slope": {
+        "value": 0.9602,
+        "ci95": [
+          0.875,
+          1.0508
+        ]
+      },
+      "slope_rescaled": {
+        "value": 0.9906,
+        "ci95": [
+          0.9026,
+          1.0833
+        ]
+      },
+      "slope_unrated": {
+        "value": 1.0742,
+        "ci95": [
+          0.782,
+          1.5092
+        ]
+      },
+      "b0": {
+        "value": 0.9484,
+        "ci95": [
+          0.8634,
+          1.0404
+        ]
+      },
+      "b1": {
+        "value": 0.9061,
+        "ci95": [
+          0.8207,
+          1.0003
+        ]
+      },
+      "b0_min20": {
+        "value": 0.9289,
+        "ci95": [
+          0.8423,
+          1.0252
+        ]
+      },
+      "b1_min20": {
+        "value": 0.8843,
+        "ci95": [
+          0.7983,
+          0.9857
+        ]
+      },
+      "b0_min40": {
+        "value": 0.9168,
+        "ci95": [
+          0.8165,
+          1.0325
+        ]
+      },
+      "b1_min40": {
+        "value": 0.8775,
+        "ci95": [
+          0.7813,
+          0.9969
+        ]
+      },
+      "slope_reweighted_to_2025_logit_deciles": {
+        "value": 0.9566,
+        "ci95": [
+          0.8651,
+          1.0498
+        ]
+      }
+    }
+  },
+  "differences_2025_minus_2026": {
+    "slope_rescaled": {
+      "value": -0.0471,
+      "ci95": [
+        -0.1502,
+        0.0514
+      ]
+    },
+    "D0_minus_D1": {
+      "value": 0.0242,
+      "ci95": [
+        0.0012,
+        0.0456
+      ]
+    },
+    "D0_min20": {
+      "value": 0.2409,
+      "ci95": [
+        0.1236,
+        0.352
+      ]
+    },
+    "D0_min40": {
+      "value": 0.1987,
+      "ci95": [
+        0.0642,
+        0.3381
+      ]
+    },
+    "D1_min20": {
+      "value": 0.2244,
+      "ci95": [
+        0.1072,
+        0.3333
+      ]
+    },
+    "D1_min40": {
+      "value": 0.1937,
+      "ci95": [
+        0.0539,
+        0.3326
+      ]
+    },
+    "D0_same_months": {
+      "value": 0.1946,
+      "ci95": [
+        0.0561,
+        0.33
+      ]
+    },
+    "D1_same_months": {
+      "value": 0.199,
+      "ci95": [
+        0.0617,
+        0.3317
+      ]
+    }
+  }
+}
