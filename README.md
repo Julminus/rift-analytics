@@ -347,7 +347,12 @@ spread stays put. If the drift verdict is "broke" or "part of
 README says so. `scripts/forward_2027.py` runs it in two steps: `--record` hashes the 2027
 file into `input.json`, which is committed and pushed, and then the analysis, which refuses
 to run before that date, before `input.json` is committed, or on any other file. Its tests
-run it on a synthetic stand-in. Until then, the drift command above is not run on 2027 games.
+run it on a synthetic stand-in. Until then, the drift command above is not run on 2027 games. What GitHub shows: the first version (`6e1bbc9`) was on GitHub by
+2026-12-14T19:51:26Z (CI run 49377633655), the revision after two independent reviews
+(`b128e4c`, tag `prereg-s18k`) by 20:02:58Z (49379966904), the registered version after a
+third (`42bd219`, tag `prereg-s18k-final`) by 20:09:50Z (49381375458), and one bug fix found
+by a fourth (`d6c1b93`, named in the registration) by 20:16:30Z (49382753853); every run
+green, two weeks before any 2027 game could be played.
 
 ## The GraphQL API
 
