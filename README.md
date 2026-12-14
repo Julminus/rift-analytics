@@ -44,7 +44,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 192, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 194, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -311,8 +311,14 @@ one-sided, doesn't watch for it. A shift in the base rate is ruled out (calibrat
 about 0). A follow-up registered before it ran (S18i,
 [`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md)) measured the
 calibration slope: 1.18 (1.12 to 1.23) on 2025 against 0.96 (0.88 to 1.05) on 2026's held-out
-games, so the model is under-confident on 2025, and the gap persists after a pre-game Elo
-term (0.18 to 0.16, interval above 0): not explained by the mix of teams, as Elo measures it. Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and
+games. By its registered rule the model is under-confident on 2025, and on rated games the
+gap between seasons (0.18) persists after a pre-game Elo term (0.16, interval above 0), so the
+mix of teams, as Elo measures it, doesn't explain it. Post hoc, not registered: 2025's
+15-minute leads were about 20% smaller (gold difference SD 2,560 against 3,130 on the training
+games) and meant about as much; with each feature rescaled to the training spread the slope
+is 0.94. That points to a shift in pace, economy or meta between seasons (it can't tell
+which), not to a model that is timid in general; "under-confident" describes the result, it
+doesn't explain it. Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and
 0.010 lower than on 2026's held-out games (0.503, 0.830), inside those games' 95% intervals:
 not distinguishable. The comparison with the training games (0.496, 0.835) is in-sample, and
 the two seasons' games differ (the log loss the model expects from its own probabilities is
@@ -571,7 +577,8 @@ checked against the results files, not against the games.
    (the flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues
    with 60+ such games), but it was noticed in
    the same data it would be tested on. The 2025 file (downloaded on 2026-12-14; only the
-   league-blind drift run has read it so far) is the out-of-sample test: state the prediction, then run it.
+   league-blind S18h and S18i runs have read it, and S18i used team ids only for Elo and
+   clusters, with nothing per league or team) is the out-of-sample test: state the prediction, then run it.
 2. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break. The check is built and
@@ -580,6 +587,11 @@ checked against the results files, not against the games.
    and run: on 2025 the model is not shown to break
    ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). What is left is 2027's
    games, the forward test, and, if it alerts, to re-train and say so.
+3. **Test the lead-compression reading on 2027.** Post hoc, the 2026 model's slope above 1
+   on 2025 matches 2025's smaller 15-minute leads
+   ([`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md)). It can't be
+   registered on 2025 now that the answer is seen. On 2027, register first: the calibration
+   slope with the features as they come and standardised within the season.
 
 ## License
 

@@ -76,9 +76,13 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   pre-registered in [`../prereg-s18i-calibration-2025.md`](../prereg-s18i-calibration-2025.md)
   (`054056f`). First run committed unedited at `7283fea`; a review then found a cluster
   bug, fixed at `425ff39`, and the re-run is committed unedited at `862401e` (interval ends
-  moved by 0.001 or less, no reading changed). Read in
-  [`calibration-s18i.md`](calibration-s18i.md). Seeded; a re-run on the same files writes the
-  same file.
+  moved by 0.002 or less, bootstrap noise from the reordered clusters; no reading changed).
+  Read in [`calibration-s18i.md`](calibration-s18i.md). Seeded; a re-run on the same files
+  writes the same file.
+- `calibration-s18i-posthoc.json`: `uv run --no-sync python scripts/posthoc_s18i.py --json
+  docs/results/calibration-s18i-posthoc.json` as committed at `65a8249`, on the same files,
+  model, clusters, seeds and resamples; committed unedited at `3a48df6`. **Post hoc, not
+  registered**: asked after S18i's result was seen. Seeded; a re-run writes the same file.
 - `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
   database and model) running one query.
 - `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API

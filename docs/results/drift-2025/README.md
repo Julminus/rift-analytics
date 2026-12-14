@@ -40,6 +40,14 @@ alert, 4 too few games). No batch exited 1.
 3. **Season through A only?** No: its largest PSI is 0.10. Not "the game moved".
 4. So: **not shown to break.**
 
+Post hoc, not registered (added after S18i): a largest PSI of 0.10 does not mean the
+features held still. 2025's 15-minute differences were about 20% narrower than the training
+games' (standard deviation of the gold difference 2,560 against 3,130; XP 1,935 against
+2,565; [`../calibration-s18i-posthoc.json`](../calibration-s18i-posthoc.json)). PSI cuts at
+the training deciles, so an even squeeze toward 0 moves only part of the mass between bins,
+and gold's PSI was 0.05. Read against S18i's calibration slope, that squeeze matters more than
+the PSI says ([`../calibration-s18i.md`](../calibration-s18i.md)).
+
 Part 2 also expected months and patches to alert about as often as 2026's unchanged batches.
 Months: 0 of 10. Patches with 400+ games: 1 of 11 (15.17, through A only). On 2026's 400
 unchanged batches A never fired (the search's 5 alerts were all B, the held-out 2 both C), so
