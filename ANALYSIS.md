@@ -204,9 +204,10 @@ first, it found the model not shown to break; post hoc, its negative excess log 
 under-confidence (probabilities too close to 50%), which a follow-up registered first then
 measured: calibration slope 1.18 (1.12 to 1.23), and on rated games the gap to 2026 is not
 explained by team strength as Elo measures it. Post hoc, not registered: 2025's 15-minute
-leads were about 20% smaller and meant about as much, and with the features rescaled to the
-training spread the slope is 0.94, which points to a shift in pace, economy or meta between
-seasons rather than a timid model ([`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md))
+leads were about 20% smaller and meant about as much, slightly less: with the features
+rescaled to the training spread the slope is 0.94 (0.90 to 0.98), which is consistent with
+2025's leads being narrower for reasons this can't identify (pace, economy, meta, or a
+different mix of games in the file), not with a model that is timid in general ([`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md))
 ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). For 2027 it
 is the first thing to run.
 

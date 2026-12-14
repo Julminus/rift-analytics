@@ -315,9 +315,10 @@ games. By its registered rule the model is under-confident on 2025, and on rated
 gap between seasons (0.18) persists after a pre-game Elo term (0.16, interval above 0), so the
 mix of teams, as Elo measures it, doesn't explain it. Post hoc, not registered: 2025's
 15-minute leads were about 20% smaller (gold difference SD 2,560 against 3,130 on the training
-games) and meant about as much; with each feature rescaled to the training spread the slope
-is 0.94. That points to a shift in pace, economy or meta between seasons (it can't tell
-which), not to a model that is timid in general; "under-confident" describes the result, it
+games) and meant about as much, slightly less: with each feature rescaled to the training
+spread the slope is 0.94 (0.90 to 0.98). That is consistent with 2025's leads being narrower
+for reasons this can't identify (pace, economy, meta, or a different mix of games in the
+file), not with a model that is timid in general; "under-confident" describes the result, it
 doesn't explain it. Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and
 0.010 lower than on 2026's held-out games (0.503, 0.830), inside those games' 95% intervals:
 not distinguishable. The comparison with the training games (0.496, 0.835) is in-sample, and
@@ -577,7 +578,7 @@ checked against the results files, not against the games.
    (the flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues
    with 60+ such games), but it was noticed in
    the same data it would be tested on. The 2025 file (downloaded on 2026-12-14; only the
-   league-blind S18h and S18i runs have read it, and S18i used team ids only for Elo and
+   league-blind S18h, S18i and its post hoc run have read it, and S18i used team ids only for Elo and
    clusters, with nothing per league or team) is the out-of-sample test: state the prediction, then run it.
 2. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a

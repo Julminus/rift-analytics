@@ -165,9 +165,10 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   (probabilities too close to 50%; measured since, registered first: calibration slope 1.18,
   1.12 to 1.23, against 0.96 on 2026's held-out games, and on rated games the gap between
   seasons, 0.18, persists after a pre-game Elo term, 0.16. Post hoc, not registered: 2025's
-  15-minute leads were about 20% smaller and meant about as much; rescaled to the training
-  spread the slope is 0.94, so it points to a shift in pace, economy or meta between seasons,
-  not to a model that is timid in general;
+  15-minute leads were about 20% smaller and meant about as much, slightly less: rescaled to
+  the training spread the slope is 0.94 (0.90 to 0.98), which is consistent with 2025's leads
+  being narrower for reasons this can't identify (pace, economy, meta, or a different mix of
+  games in the file), not with a model that is timid in general;
   [`docs/results/calibration-s18i.md`](docs/results/calibration-s18i.md)), which the one-sided rule
   doesn't watch for. Log loss 0.516 and ROC AUC 0.820 are 0.013 higher and 0.010 lower than
   on 2026's held-out games (0.503, 0.830), inside those games' 95% intervals: not

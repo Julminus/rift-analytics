@@ -10,12 +10,14 @@ it. S18h's verdict ("not shown to break") stands.
 
 **Post hoc, not registered: what it matches.** 2025's 15-minute leads were about 20% smaller
 than the training games' (standard deviation of the gold difference 2,560 against 3,130) and
-meant about as much. The model reads leads in 2026 units: a 2025 lead of the same rank was
-smaller in gold, so the model gave it less weight than it earned. With each season's features
-rescaled to the training spread (no result used), the slope is 0.94 on 2025 and 0.99 on 2026,
-and the gap is gone. That points to a shift in pace, economy or meta between the seasons, not
-to a model that is timid in general, nor to the mix of teams (as Elo measures it). It can't
-tell economy from meta. "Under-confident" describes the result; it doesn't explain it.
+meant about as much, slightly less (rescaled slope 0.94, 0.90 to 0.98). The model reads
+leads in 2026 units: a 2025 lead of the same rank was smaller in gold, so the model gave it
+less weight than it earned. With each season's features rescaled to the training spread (no
+result used), the slope is 0.94 (0.90 to 0.98) on 2025 and 0.99 on 2026, and the gap is no
+longer shown (−0.047, −0.150 to 0.051). That is consistent with 2025's leads being narrower
+for reasons this can't identify (pace, economy, meta, or a different mix of games in the
+file), not with a model that is timid in general, nor with the mix of teams (as Elo measures
+it). "Under-confident" describes the result; it doesn't explain it.
 
 ## How it was run
 
@@ -115,7 +117,7 @@ logit, all games:
 2025's games had less gold and fewer kills by 15 minutes, and the differences between the
 teams were about 20% narrower.
 
-**Rescaled, the gap goes.** Each season's four features multiplied by the training spread
+**Rescaled, the gap is no longer shown.** Each season's four features multiplied by the training spread
 over that season's spread (feature by feature; no result used), then through the model:
 
 | Calibration slope | 2025 | 2026 held-out | 2025 − 2026 |
@@ -123,15 +125,23 @@ over that season's spread (feature by feature; no result used), then through the
 | As registered | 1.178 (1.122 to 1.226) | 0.960 (0.875 to 1.051) | 0.217 (0.114 to 0.315) |
 | Features rescaled | 0.944 (0.899 to 0.982) | 0.991 (0.903 to 1.083) | −0.047 (−0.150 to 0.051) |
 
-Rescaled, 2025's slope is a little below 1. Read as a description, not a corrected model: the
-rescale uses each season's own spread, which a model can only know after the season.
+The intervals hold the rescale factors and the decile weights below fixed (estimated once
+from the full data), so they ignore that small uncertainty.
+
+Rescaled, 2025's slope is a little below 1, so same-rank leads meant slightly less in 2025.
+The rescale is close to arithmetic: the model's logit is linear in the features, so it
+mostly rescales the logit, and 1.178 × 1.426 / 1.818 = 0.92, near 0.944 (on 2026,
+0.960 × 1.877 / 1.818 = 0.99). What it really shows is that per standard deviation of the
+model's logit, results separate about as much in both seasons. It is a description, not
+a test and not a fix: the rescale uses each season's own spread, which a model can only
+know after the season.
 
 **Not range restriction, not one part of the season.** 2026's held-out games reweighted so
 their `logit(p)` deciles hold 2025's shares: slope 0.957 (0.865 to 1.050), so 2025's narrower
 spread of predictions doesn't make the slope by itself. 2025 by half of the year: January to
 July 1.185 (1.118 to 1.242, 6,541 games), August to December 1.158 (1.068 to 1.248); with
-S18h's months (excess log loss negative in all ten judged months), the effect is steady
-across the year. One slope is also a summary: 1.126 (1.048 to 1.195) on 2025's closer calls
+S18h's months (excess log loss negative in all ten judged months), the slope is not
+shown to differ between the halves. One slope is also a summary: 1.126 (1.048 to 1.195) on 2025's closer calls
 (|logit(p)| under 1.5, 6,797 games) and 1.235 (1.158 to 1.319) beyond.
 
 **Unrated games.** On games where a team had fewer than 10 prior games, the slope is 1.316
