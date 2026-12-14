@@ -65,6 +65,12 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   batches of 16.16–16.17, the selection, then the chosen rule on every break, on those
   batches and on batches of 16.18–16.23. Seeded; a re-run writes the
   same file.
+- `drift-2025/`: `scripts/drift_2025.sh` as committed at `8ceb4e2`, run once on 2026-12-14
+  from the repository root on the 2025 Oracle's Elixir file as downloaded (read with the
+  2026 file) and `models/oe2026/win15.joblib` (sha256 as registered), as pre-registered in
+  [`../prereg-s18h-drift-2025.md`](../prereg-s18h-drift-2025.md). One JSON per batch (the
+  season, 12 months, 24 patches) and `exit-codes.txt`, committed unedited at `9fb2fae`;
+  its [`README.md`](drift-2025/README.md) reads them against the registered rule.
 - `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
   database and model) running one query.
 - `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API

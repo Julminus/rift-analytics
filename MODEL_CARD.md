@@ -157,7 +157,14 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   ([`docs/results/drift-s18f.json`](docs/results/drift-s18f.json)). A v2 rule (v1's
   thresholds on 400+ games; `--rule v2`) met both targets on 2026 (false alarms 2.5% and
   1.0%, gold ×1.5 caught 85.5% and 97.0%, on search and held-out patches; the held-out gain
-  came from PSI, and S18f had already seen those patches) and is registered for 2025 ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md)).
+  came from PSI, and S18f had already seen those patches) and was registered for 2025 ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md)).
+  Run on the 2025 season (9,224 games), it found the model **not shown to break**: no alert
+  on the season or on any of the 10 judged months
+  ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). Post hoc: excess log loss
+  is negative there (−0.0295, −0.0372 to −0.0220), so the model is somewhat under-confident
+  on 2025, which the one-sided rule doesn't watch for; log loss 0.516 and ROC AUC 0.820 are
+  worse than on 2026's held-out games (0.503, 0.830). 2025 is the season before the
+  model's, not after it.
 - **Not for betting.** It is a description of past games, with no claim about future ones.
 
 ## How to reproduce

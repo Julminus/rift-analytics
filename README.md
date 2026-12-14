@@ -33,6 +33,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** the team-strength model (the same logistic regression plus each team's Elo rating before the game), on the 2,085 of those games where both teams had played 10+ games | **log loss 0.4964, Brier 0.1659, ROC AUC 0.8352**, against 0.5095 / 0.1711 / 0.8244 without Elo on the same games ([`model-s18.json`](docs/results/model-s18.json), `team_strength`); the API uses it when a prediction names both teams |
 | **Real:** the drift check (`rift-analytics drift`), the shipped model against its held-out patches and months | **no alert** on any of the 9 windows with 100+ games (4 patches, 4 months, all 2,312 games); alerts on random 300-game batches of those games: as drawn **7.0%** (14 of 200; pre-registered "at most 5%", missed); gold differences ×1.5 **75.5%** ("at least 80%", missed), ×2 100%; 10% of results flipped 92.5% ([`drift-s18f.json`](docs/results/drift-s18f.json)) |
 | **Real:** the drift check's v2 rule (v1's thresholds, judged on 400+ games), chosen on 2026 by a pre-registered 16-rule grid before any 2025 game was on this machine | random 400-game batches, search patches 16.16–16.17 / held-out 16.18–16.23: false alarms **2.5% / 1.0%** (target at most 5%), gold ×1.5 caught **85.5% / 97.0%** (target at least 80%) ([`drift-s18h.json`](docs/results/drift-s18h.json)) |
+| **Real:** the 2026 model on the 2025 season (9,224 games) under v2, as registered | **not shown to break**: no alert on the season (excess log loss −0.0295, −0.0372 to −0.0220; calibration-in-the-large −0.0002; largest PSI 0.10) or on any of the 10 judged months; 1 of 11 judged patches alerted, through PSI only; log loss 0.516, ROC AUC 0.820 ([`drift-2025/`](docs/results/drift-2025/README.md)) |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
 | Synthetic: rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
@@ -296,6 +297,19 @@ alerting through PSI alone means the game moved but the model held; otherwise, n
 break. `scripts/drift_2025.sh` runs all of it (part 3 of the registration, added after two
 reviews and still before any 2025 game).
 
+**On 2025: not shown to break.** The script ran once, as committed, on the 2025 file
+([`docs/results/drift-2025/`](docs/results/drift-2025/README.md), raw output unedited). The
+season's 9,224 games raised no alert: excess log loss −0.0295 (−0.0372 to −0.0220),
+calibration-in-the-large −0.0002 (−0.0084 to 0.0083), largest PSI 0.10 (`xp_diff_15`).
+January to October, the 10 months with 400+ games, were all "ok" (3 were needed for "part of
+2025 broke"); November and December were too few. Of the 11 patches with 400+ games, 15.17
+alerted through PSI alone (0.263); patches are reported, not counted. Post hoc: excess log
+loss is negative on the season and in every judged month, six of them with the whole
+interval below 0, so the model is somewhat under-confident on 2025, and B, which is
+one-sided, doesn't watch for that. Log loss 0.516 and ROC AUC 0.820 are worse than on its
+training games (0.496, 0.835) and on 2026's held-out games (0.503, 0.830). 2025 is the season
+before the model's, so 2027 is still the forward test.
+
 ## The GraphQL API
 
 `rift-analytics serve` (or `make serve`) starts it at `http://127.0.0.1:8000/graphql`; a
@@ -553,9 +567,10 @@ checked against the results files, not against the games.
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break. The check is built and
    measured ([Watching for drift](#watching-for-drift)), and a v2 rule and the exact 2025
-   run are registered ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md)).
-   What is left is to run it on 2025's games when the file downloads, then on 2027's, and,
-   if it alerts, re-train and say so.
+   run were registered ([`docs/prereg-s18h-drift-2025.md`](docs/prereg-s18h-drift-2025.md))
+   and run: on 2025 the model is not shown to break
+   ([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). What is left is 2027's
+   games, the forward test, and, if it alerts, to re-train and say so.
 
 ## License
 

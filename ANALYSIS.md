@@ -199,7 +199,9 @@ held-out games it alerted 7% of the time. Post hoc: two overlapping pairs of win
 calibration interval just excluding 0, 16.16 and August with blue winning 3.3 and 3.4 points
 more than predicted, 16.17 and September 3.5 and 3.6 points less; after looking at nine
 windows, that is a weak signal, and it is under the rule's 5-point line (the README's
-"Watching for drift" has the full table). For 2027 it
+"Watching for drift" has the full table). On the 2025 season, under a v2 rule registered
+first, it found the model not shown to break, and (post hoc) somewhat under-confident there
+([`docs/results/drift-2025/`](docs/results/drift-2025/README.md)). For 2027 it
 is the first thing to run.
 
 **What the model can't see:** the draft, the scaling of the two compositions, who is on the
