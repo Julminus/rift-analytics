@@ -362,8 +362,8 @@ spread stays put. If the drift verdict is "broke" or "part of
 2027 broke", the model is re-trained on 2027 by a procedure fixed in the same file, and the
 README says so. `scripts/forward_2027.py` runs it in two steps: `--record` hashes the 2027
 file into `input.json`, which is committed and pushed, and then the analysis, which refuses
-to run before that date, before `input.json` is committed, on any other file, or after an
-earlier run while any of its outputs isn't committed (amendment 1, appended to the registration after the tag). Its tests
+to run before that date, before `input.json` is committed, on any other file, or while
+anything in its output folder isn't committed (amendments 1 and 2, appended to the registration after the tag). Its tests
 run it on a synthetic stand-in. Until then, the drift command above is not run on 2027 games. What GitHub shows: the first version (`6e1bbc9`) was on GitHub by
 2026-12-14T19:51:26Z (CI run 49377633655), the revision after two independent reviews
 (`b128e4c`, tag `prereg-s18k`) by 20:02:58Z (49379966904), the registered version after a
@@ -621,7 +621,9 @@ S18l), each given the findings the fix was meant to address. Every fix held, and
 they recomputed matched its results file. One test could not fail: the 100 x 100 teams page
 under the 20,000-row budget costs 1,919 rows on the fixture's 18 teams, so it would have
 passed at the old 10,000. It now charges the full page (`7251a76`), and a fresh review of
-that commit found nothing of medium severity or higher.
+that commit found nothing of medium severity or higher. A later pass added the missing test
+of S18k's season-batch floor and, as amendment 2 appended to the prereg, made the re-run
+guard apply before every run, not only once a `forward-2027.json` exists (`c1bc940`).
 Before each commit, the staged files were exported to an empty folder,
 installed from the lockfile and run through ruff, mypy (strict) and pytest against
 Postgres (`scripts/verify_staged.sh`); CI runs the same on Python 3.11 to 3.13 and loads the
