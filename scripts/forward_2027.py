@@ -17,7 +17,7 @@ It refuses to run before 2028-01-08, on any model or 2026 file but the registere
 (sha256), on a 2026 file that no longer reads as 7,474 + 2,312 games, without the git tag
 prereg-s18k-final, on a 2027 file other than the one recorded in a committed input.json, on a file
 with more than 1% of its games dated outside 2027, on a 2027 batch under 5,000 games, or
-while an earlier run's forward-2027.json isn't committed (amendment 1).
+after an earlier run while any of its outputs isn't committed (amendment 1).
 `--stand-in DIR` runs the same code on DIR's synthetic files (for the tests): it skips the
 date, sha256, git and size checks, refuses the registered model and 2026 file, and writes to
 DIR/out.
@@ -93,6 +93,12 @@ def committed(path: Path) -> bool:
         git("ls-files", "--error-unmatch", str(path)).returncode
         or git("diff", "--quiet", "HEAD", "--", str(path)).returncode
     )
+
+
+def clean(folder: Path) -> bool:
+    """Nothing under `folder` is changed, staged or untracked since HEAD (amendment 1)."""
+    status = git("status", "--porcelain", "--untracked-files=all", "--", str(folder))
+    return not (status.returncode or status.stdout.strip())
 
 
 def k_for(m: int) -> int:
@@ -331,11 +337,10 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(record_input(new, out, stand_in), indent=2))
         return
     record = recorded_input(new, out, stand_in)
-    last = out / "forward-2027.json"
-    if not stand_in and last.exists() and not committed(last):  # amendment 1, see the prereg
+    if not stand_in and (out / "forward-2027.json").exists() and not clean(out):  # amendment 1
         raise SystemExit(
-            f"refused: {last} isn't committed as it is; the first complete run is the registered"
-            " result, so commit every output of a run before running again"
+            f"refused: {out} holds changes that aren't committed; the first complete run is"
+            " the registered result, so commit every output of a run before running again"
         )
     code = None if stand_in else code_record()
 

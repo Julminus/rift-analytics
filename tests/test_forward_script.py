@@ -244,7 +244,8 @@ def test_the_registered_path_with_git_faked(
     def fake_git(*args: str) -> subprocess.CompletedProcess[str]:
         calls.append(args)
         code = tag if args[:2] == ("rev-parse", "--verify") else int(args[-1] in dirty)
-        return subprocess.CompletedProcess(args, code, "abc\n", "")
+        out = "".join(f" M {p}\n" for p in dirty) if args[0] == "status" else "abc\n"
+        return subprocess.CompletedProcess(args, code, out, "")
 
     monkeypatch.setattr(f, "git", fake_git)
     f.main(["--record"])
@@ -253,11 +254,12 @@ def test_the_registered_path_with_git_faked(
     assert result["games_outside_2027_left_out"] == 1
     assert result["code"]["tag_commit"] == "abc"
     assert ("ls-files", "--error-unmatch", str(f.OUT / "input.json")) in calls
-    # a second run can't replace a result that isn't committed: the first complete run counts
-    dirty.add(str(f.OUT / "forward-2027.json"))
-    with pytest.raises(SystemExit, match="first complete run"):
-        f.main([])
-    dirty.clear()
+    # a second run can't replace outputs that aren't committed: the first complete run counts
+    for output in ("forward-2027.json", "season.json"):
+        dirty.add(str(f.OUT / output))
+        with pytest.raises(SystemExit, match="first complete run"):
+            f.main([])
+        dirty.clear()
     f.main([])  # committed: a re-run is allowed, and git keeps the first
     monkeypatch.setattr(f, "MIN_GAMES", 10**6)
     with pytest.raises(SystemExit, match="under 1000000"):
@@ -285,34 +287,40 @@ def test_a_stand_in_cant_read_the_registered_files(
         f.main(["--stand-in", str(tmp_path)])
 
 
-def test_committed_asks_real_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check the registered run relies on, against git itself rather than a fake."""
+def test_committed_and_clean_ask_real_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The checks the registered run relies on, against git itself rather than a fake."""
     monkeypatch.chdir(tmp_path)
 
     def git(*args: str) -> None:
         subprocess.run(["git", *args], check=True, capture_output=True)
 
+    def commit() -> None:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
+        git(*identity, "commit", "-qm", "x")
+
     git("init", "-q")
-    path = Path("out") / "input.json"
-    path.parent.mkdir()
+    Path("other").write_text("x\n")
+    git("add", "other")
+    commit()  # a HEAD exists, so only ls-files can tell an untracked file apart
+    out = Path("out")
+    path = out / "input.json"
+    out.mkdir()
     path.write_text("{}\n")
     assert not f.committed(path)  # untracked
+    assert not f.clean(out)
     git("add", str(path))
     assert not f.committed(path)  # staged only
-    git(
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-qm",
-        "x",
-    )
+    assert not f.clean(out)
+    commit()
     assert f.committed(path)
+    assert f.clean(out)
+    (out / "season.json").write_text("{}\n")
+    assert f.committed(path)
+    assert not f.clean(out)  # another output, untracked
+    (out / "season.json").unlink()
     path.write_text("{ }\n")
     assert not f.committed(path)  # changed since
+    assert not f.clean(out)
 
 
 def test_k_matches_s18h() -> None:
