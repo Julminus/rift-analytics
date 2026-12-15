@@ -362,3 +362,10 @@ untracked. The registered steps already leave it clean (`input.json` and
 failed run's partial outputs are committed before the run repeats, as "If the run fails"
 keeps every output. No rule, threshold, seed, batch or statistic changes; the code record
 lists `scripts/forward_2027.py` as changed, as it already did.
+
+**Correction to amendment 2 (2026-12-15, after a fresh review of it).** Its last sentence
+cites "If the run fails" for keeping every output; that section keeps both complete runs'
+outputs, and the rule that every output is committed unedited is the one under "The run: two
+steps". A limit it didn't state: deleting all of a failed run's uncommitted outputs leaves the
+folder clean, so a re-run then leaves no trace of it. A git check can't see what was never
+committed; the public history is the check, as under "Limits".

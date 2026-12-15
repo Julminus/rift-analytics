@@ -96,7 +96,7 @@ def committed(path: Path) -> bool:
 
 
 def clean(folder: Path) -> bool:
-    """Nothing under `folder` is changed, staged or untracked since HEAD (amendment 1)."""
+    """Nothing under `folder` is changed, staged or untracked since HEAD (amendments 1 and 2)."""
     status = git("status", "--porcelain", "--untracked-files=all", "--", str(folder))
     return not (status.returncode or status.stdout.strip())
 
