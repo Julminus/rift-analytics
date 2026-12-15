@@ -340,3 +340,13 @@ and each would be visible in the outputs):
   It would show as `reference_games` above 7,474 in `season.json`.
 - A 2027 file with no team rows at all (a header and nothing else) stops in the reader with a
   traceback, before any check reads a game. That is the reader case under "If the run fails".
+
+**Correction to amendment 1 (2026-12-15, the same audit, after a fresh review of it).** As
+first committed (`e1d40ff`) the refusal looked only at `forward-2027.json`, so committing
+that file alone let a second run overwrite the first run's uncommitted drift reports. From
+`f3a6175` on, once a `forward-2027.json` exists the analysis refuses while anything in
+`docs/results/forward-2027/` is changed, staged or untracked. Still no rule, threshold, seed,
+batch or statistic changes. The first bullet above is also too narrow: a game in the 2027
+file with one of the training patches joins the training games whatever its date (the
+training games are chosen by patch, not date), and when it is dated inside 2027 it isn't
+counted as left out either. The sign is the same, `reference_games` above 7,474.
