@@ -95,7 +95,7 @@ that LEC was noticed first and tested second.
 **What a caster can say:** "In 2026, LEC teams came back from 2k down about one game in five,
 the highest rate of the 32 leagues with 60 or more such games" is true. (Leagues with fewer
 such games can run higher by chance.) "A lead is worth less in the LEC" is a hypothesis
-for 2027's data, not a finding.
+for another season's data (2025 is the out-of-sample test; see README What's next), not a finding.
 
 ## 3. Blue side: where does the edge come from?
 
