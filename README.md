@@ -599,6 +599,13 @@ follow-ups (team strength and staleness in [`ANALYSIS.md`](ANALYSIS.md), each wi
 method committed in `docs/prereg-*.md` before it ran) each had a fresh Opus review and then
 a second one of the fixes; they caught a blue-side claim the first draft overstated, a sign
 written backwards and a scale mixed up, all corrected in the commits that follow them.
+Those last fixes had no reviewer of their own, so on 2026-12-15 three more fresh Opus
+reviewers read them (the second round's fixes for S13 to S18, and the last fixes of S18b to
+S18l), each given the findings the fix was meant to address. Every fix held, and every number
+they recomputed matched its results file. One test could not fail: the 100 x 100 teams page
+under the 20,000-row budget costs 1,919 rows on the fixture's 18 teams, so it would have
+passed at the old 10,000. It now charges the full page (`7251a76`), and a fresh review of
+that commit found nothing of medium severity or higher.
 Before each commit, the staged files were exported to an empty folder,
 installed from the lockfile and run through ruff, mypy (strict) and pytest against
 Postgres (`scripts/verify_staged.sh`); CI runs the same on Python 3.11 to 3.13 and loads the
