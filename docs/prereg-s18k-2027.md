@@ -350,3 +350,15 @@ batch or statistic changes. The first bullet above is also too narrow: a game in
 file with one of the training patches joins the training games whatever its date (the
 training games are chosen by patch, not date), and when it is dated inside 2027 it isn't
 counted as left out either. The sign is the same, `reference_games` above 7,474.
+
+**Amendment 2 (2026-12-15, before 2027, after a re-review of amendment 1): the folder must be
+clean before every run, not only once a `forward-2027.json` exists.** Amendment 1, as
+corrected, turned the check on only when a `forward-2027.json` was present, so deleting an
+uncommitted one, or a run that stopped after writing drift reports and before
+`forward-2027.json`, left outputs a later run could overwrite without a trace. The analysis
+now refuses whenever anything in `docs/results/forward-2027/` is changed, staged or
+untracked. The registered steps already leave it clean (`input.json` and
+`uses-before-run.md` are committed before the analysis), so the only new demand is that a
+failed run's partial outputs are committed before the run repeats, as "If the run fails"
+keeps every output. No rule, threshold, seed, batch or statistic changes; the code record
+lists `scripts/forward_2027.py` as changed, as it already did.

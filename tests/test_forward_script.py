@@ -9,6 +9,7 @@ import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import joblib
 import numpy as np
@@ -249,6 +250,11 @@ def test_the_registered_path_with_git_faked(
 
     monkeypatch.setattr(f, "git", fake_git)
     f.main(["--record"])
+    # amendment 2: a failed run's leftover output, before any forward-2027.json, is refused too
+    dirty.add(str(f.OUT / "season.json"))
+    with pytest.raises(SystemExit, match="first complete run"):
+        f.main([])
+    dirty.clear()
     f.main([])
     result = json.loads((f.OUT / "forward-2027.json").read_text())
     assert result["games_outside_2027_left_out"] == 1
@@ -262,8 +268,23 @@ def test_the_registered_path_with_git_faked(
         dirty.clear()
     f.main([])  # committed: a re-run is allowed, and git keeps the first
     monkeypatch.setattr(f, "MIN_GAMES", 10**6)
-    with pytest.raises(SystemExit, match="under 1000000"):
+    with pytest.raises(SystemExit, match="complete 2027 games, under 1000000"):
         f.main([])
+    # The season-batch floor on its own: the file's 2027 games reach the floor, the batch
+    # (here one game short, as if a game carried a training patch) does not.
+    split = f.drift.split
+    games = games_from_csv([f.RAW / f.NEW_NAME, f.RAW / f.REF_NAME])
+    n = len(split(games, trained, since=f.SINCE, until=f.UNTIL)[1])
+    monkeypatch.setattr(f, "MIN_GAMES", n)
+
+    def one_short(*args: Any, **kw: Any) -> tuple[pd.DataFrame, pd.DataFrame]:
+        reference, batch = split(*args, **kw)
+        return (reference, batch.iloc[1:]) if "since" in kw else (reference, batch)
+
+    monkeypatch.setattr(f.drift, "split", one_short)
+    with pytest.raises(SystemExit, match=f"{n - 1} games in the 2027 batch, under {n}"):
+        f.main([])
+    monkeypatch.setattr(f.drift, "split", split)
     monkeypatch.setattr(f, "MIN_GAMES", 1_000)
     monkeypatch.setattr(f, "TRAINING_GAMES", len(reads[0]) + 1)
     with pytest.raises(SystemExit, match="2026 reads as"):
