@@ -44,7 +44,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 207, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 208, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
@@ -212,7 +212,7 @@ economy) is where it could break, so `rift-analytics drift` (or `make drift`) ch
 games it wasn't trained on:
 
 ```bash
-uv run rift-analytics drift --model models/win15.joblib --patch 17.01   # exit 0 ok, 3 alert, 4 too few games
+uv run rift-analytics drift --model models/win15.joblib --patch 14.10   # exit 0 ok, 3 alert, 4 too few games
 uv run rift-analytics drift --rule v2 --since 2026-08-01 --csv data/raw/2026_LoL_esports_match_data_from_OraclesElixir.csv
 ```
 
@@ -346,7 +346,8 @@ spread stays put. If the drift verdict is "broke" or "part of
 2027 broke", the model is re-trained on 2027 by a procedure fixed in the same file, and the
 README says so. `scripts/forward_2027.py` runs it in two steps: `--record` hashes the 2027
 file into `input.json`, which is committed and pushed, and then the analysis, which refuses
-to run before that date, before `input.json` is committed, or on any other file. Its tests
+to run before that date, before `input.json` is committed, on any other file, or while an
+earlier run's result isn't committed (amendment 1, appended to the registration after the tag). Its tests
 run it on a synthetic stand-in. Until then, the drift command above is not run on 2027 games. What GitHub shows: the first version (`6e1bbc9`) was on GitHub by
 2026-12-14T19:51:26Z (CI run 49377633655), the revision after two independent reviews
 (`b128e4c`, tag `prereg-s18k`) by 20:02:58Z (49379966904), the registered version after a

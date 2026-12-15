@@ -311,3 +311,32 @@ than it should be, and this version changes it, still before any 2027 game exist
 - The failure clauses name the first complete run as the registered result and define a bug;
   re-training's step 4 says the point estimate decides; a drift error inside `check` exits 1
   as the command does; other uses of 2027 data are logged as they happen.
+
+## Amendments (appended after the tag; the text above it is the registration)
+
+**Amendment 1 (2026-12-15, before 2027, S18l audit): a re-run can't replace an uncommitted
+result.** The text above makes the first complete run the registered result, and after a bug
+fix keeps both outputs committed, but the script left that to the person: run a second time
+before committing, it overwrote `forward-2027.json` and the drift reports, so a re-run after a
+code change could replace the registered result without a trace (shown by a test that ran the
+analysis twice). The analysis now also refuses while an earlier run's `forward-2027.json`
+exists and isn't committed as it is. Once it is committed, a re-run is allowed and git keeps
+the first. No rule, threshold, seed, batch or statistic changes. Code: `e1d40ff`, after the
+tag, so the run's code record lists `scripts/forward_2027.py` as changed (it already did for
+`d6c1b93`).
+
+**A note on `d6c1b93`.** Besides the bullet it appended above, that commit reworded the
+refusal paragraph under "The run: two steps" in place, to name the floor on the file's
+complete 2027 games that it added. The wording at the tag is the registered one; the
+reworded paragraph describes that bug fix.
+
+**Found by the same audit and left as registered** (each changes nothing unless it happens,
+and each would be visible in the outputs):
+
+- A game in the 2027 file dated outside 2027 is left out of the 2027 batches, but if it also
+  had one of the model's training patches (16.01 to 16.15) and wasn't in the 2026 file, it
+  would join the training games that the drift reference and the standardisation use. The
+  drift reports would still be what the command prints, which reads both files the same way.
+  It would show as `reference_games` above 7,474 in `season.json`.
+- A 2027 file with no team rows at all (a header and nothing else) stops in the reader with a
+  traceback, before any check reads a game. That is the reader case under "If the run fails".
