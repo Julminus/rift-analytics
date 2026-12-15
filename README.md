@@ -44,6 +44,8 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | Tests | 208, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
+All 7 pre-registered tests on one page (the 2027 one not yet run), missed expectations included, with the commits that show which registrations provably came first: [`docs/preregistrations.md`](docs/preregistrations.md).
+
 All six sessions are done. Sessions 1 to 5 were built on a synthetic file in the same layout
 (Google Drive refused every download then, "Quota exceeded"); the real 2026 file arrived
 later and session 6 ran everything on it: 9,966 games, 1 January to 6 December 2026. The

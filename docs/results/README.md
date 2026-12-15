@@ -1,7 +1,9 @@
 # Measured results
 
 Every number in the main README's Results table comes from a file here or from a command
-below. All runs were on one Windows 11 PC, with Postgres 17.7 in Docker Desktop.
+below. All runs were on one Windows 11 PC, with Postgres 17.7 in Docker Desktop. The
+pre-registered tests among them, with their verdicts and how their order was checked, are
+listed in [`../preregistrations.md`](../preregistrations.md).
 
 - `load-s13.json`: `make measure` (`scripts/measure_load.py`). It generates a 10,000-game
   synthetic file (seed 2026), then three times drops the `rift_measure` database's schema,
