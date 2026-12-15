@@ -434,6 +434,9 @@ def test_aliases_count_against_the_budget(client: TestClient, field: str) -> Non
 
 def test_a_hundred_teams_with_a_hundred_games_fit(client: TestClient) -> None:
     gql(client, "{ teams(first: 100) { nodes { games(first: 100) { nodes { won } } } } }")
+    # The fixture has 18 teams, so the query above costs ~1,900 rows; charge the full
+    # 100 x 100 page (101 for the teams page, 101 per team's games) to pin the budget.
+    api.Budget().spend(101 + 100 * 101)
 
 
 PREDICT_TEAMS = "query($side: Side!, $blue: ID, $red: ID) { predictWinProbability(input: {side: $side, goldDiff15: 1000, xpDiff15: 500, csDiff15: 5, killDiff15: 1, blueTeam: $blue, redTeam: $red}) { side probability model eloDiff } }"  # fmt: skip
