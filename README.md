@@ -5,8 +5,8 @@ League of Legends pro-match analytics on the 2026 season ([Oracle's Elixir](http
 SQL analyses with an exploration notebook, a 15-minute win-probability model tracked in
 MLflow, and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with one
 `make stack` in Docker and was load-tested with Locust. [`ANALYSIS.md`](ANALYSIS.md) asks
-what a 15-minute gold lead is worth, league by league (one value for all 18 leagues with
-at least 250 games isn't rejected). Claude Code wrote the code, the tests,
+what a 15-minute gold lead is worth, league by league (no evidence that it differs between
+the 18 leagues with at least 250 games, p = 0.27). Claude Code wrote the code, the tests,
 ANALYSIS.md and this README ([How this was built](#how-this-was-built)).
 
 [![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
