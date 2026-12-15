@@ -1,23 +1,30 @@
 # rift-analytics
 
-League of Legends pro-match analytics on [Oracle's Elixir](https://oracleselixir.com) data.
-It has a PostgreSQL star schema, an idempotent loader for the yearly match CSVs, five SQL
-analyses with an exploration notebook, a 15-minute win-probability model tracked in MLflow,
-and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with one
-`make stack` in Docker and was load-tested with Locust. [`ANALYSIS.md`](ANALYSIS.md) uses
-it on the 2026 season: what a 15-minute gold lead is worth, league by league.
+League of Legends pro-match analytics on the 2026 season ([Oracle's Elixir](https://oracleselixir.com),
+9,966 games): a PostgreSQL star schema, an idempotent loader for the yearly match CSVs, five
+SQL analyses with an exploration notebook, a 15-minute win-probability model tracked in
+MLflow, and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with one
+`make stack` in Docker and was load-tested with Locust. [`ANALYSIS.md`](ANALYSIS.md) asks
+what a 15-minute gold lead is worth, league by league (one value for all 18 leagues with
+at least 250 games isn't rejected). Claude Code wrote the code, the tests,
+ANALYSIS.md and this README ([How this was built](#how-this-was-built)).
 
 [![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
 ![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 ![PostgreSQL 17](https://img.shields.io/badge/postgres-17-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-> **Status:** all six sessions done. Sessions 1 to 5 were built on a synthetic file in the
-> same layout (Google Drive refused every download then, "Quota exceeded"); the real 2026
-> file arrived later and session 6 ran everything on it: 9,966 games, 1 January to
-> 6 December 2026. The model's scores, the notebook, the query example and
-> [`ANALYSIS.md`](ANALYSIS.md) are real data. The Results table has both: each row says
-> whether it is the real file or a synthetic one.
+![Win rate by gold difference at 15 minutes, 2026](docs/img/s18-gold-lead.png)
+
+| On the real 2026 data | | Source |
+|---|---|---|
+| Load | 119,592 CSV rows in **8.65 s** (one run), 0 dropped | [Results](#results) |
+| Win probability at 15:00, on the 2,312 games of the newest patches, never seen in training | **ROC AUC 0.830**, log loss 0.503 (always predicting the base rate: 0.690) | [`model-s18.json`](docs/results/model-s18.json) |
+| What a gold lead is worth (an association, not the effect of a play) | every 1,000 gold multiplies the odds of winning by **1.75**; +1,520 gold turns a coin flip into a 70% favourite | [2026 season](#what-the-2026-season-says) |
+| API under load, 4 workers, one 60 s run | 100 Locust users, each waiting 0.5 to 1.5 s between requests: **95.8 req/s**, about what that think time allows, p95 140 ms, 0 failures in 5,722 requests | [Results](#results) |
+
+208 tests, all on synthetic data, the database ones against a real Postgres 17 (no SQLite
+stand-in), with 99% branch coverage ([Results](#results)).
 
 ## Results
 
@@ -35,6 +42,17 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** the drift check's v2 rule (v1's thresholds, judged on 400+ games), chosen on 2026 by a pre-registered 16-rule grid before any 2025 game was on this machine | random 400-game batches, search patches 16.16–16.17 / held-out 16.18–16.23: false alarms **2.5% / 1.0%** (target at most 5%), gold ×1.5 caught **85.5% / 97.0%** (target at least 80%) ([`drift-s18h.json`](docs/results/drift-s18h.json)) |
 | **Real:** the 2026 model on the season before its own (2025, 9,224 games), by a test written down before the data arrived | **Not shown to break**: no drift alarm on the season or on any of its 10 full months; log loss 0.516 / ROC AUC 0.820, within noise of 2026's held-out 0.503 / 0.830; post hoc, its probabilities look slightly too cautious ([`drift-2025/`](docs/results/drift-2025/README.md)) |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
+| Tests | 208, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+
+All six sessions are done. Sessions 1 to 5 were built on a synthetic file in the same layout
+(Google Drive refused every download then, "Quota exceeded"); the real 2026 file arrived
+later and session 6 ran everything on it: 9,966 games, 1 January to 6 December 2026. The
+model's scores, the notebook, the query example and [`ANALYSIS.md`](ANALYSIS.md) are real
+data. The rows below are from the synthetic file, except the 36-game extract of the real
+2024 file:
+
+| What | Number |
+|---|---|
 | A year-sized synthetic file: 10,000 games, 120,000 CSV rows, 45 MB | loaded in **9.5 s** end to end (median of 3): 0.3 s to read, 0.9 s to validate and split, 8.3 s to write |
 | Synthetic: rows written | 20,000 `fact_game` + 100,000 `fact_player_game`, 73.8 MB of database |
 | Synthetic: loading the same file again | **8.80 s**, and every table's row count is unchanged (the script asserts it) |
@@ -44,14 +62,12 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | Synthetic (2,000 games): load test, API in Docker (4 workers), 100 Locust users, 60 s | 96.6 req/s, p50 24 ms, p95 120 ms, 0 failures in 5,778 requests ([`locust-s17-100users-4workers_stats.csv`](docs/results/locust-s17-100users-4workers_stats.csv)) |
 | Synthetic: the same with 1 worker | 50.7 req/s (saturated), p50 890 ms, p95 2.3 s, 0 failures in 3,030 |
 | Synthetic: 20 users, 1 worker | 19.8 req/s, p50 22 ms, p95 95 ms, 0 failures in 1,186 |
-| Tests | 208, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 ## What the 2026 season says
 
 [`ANALYSIS.md`](ANALYSIS.md) is the write-up: six questions a caster gets asked, each
-answered with intervals from the 2026 games with 15-minute data.
-
-![Win rate by gold difference at 15 minutes, 2026](docs/img/s18-gold-lead.png)
+answered with intervals from the 2026 games with 15-minute data (the chart at the top is
+its gold-lead curve).
 
 - **A 15-minute gold lead:** every 1,000 gold multiplies the odds of winning by 1.75;
   +1,520 gold makes a 70% favourite and +3,940 a 90% one. Teams 2,000+ behind won 12.2% of the
@@ -586,7 +602,7 @@ layer), S14 (SQL analytics), S15 (the model), S16 (the API) and S17 (the stack a
 load test) ran on 2026-12-09 and 10 in one Claude Code session started by hand in the evening, at the repository owner's request; S18 (the real 2026 data, the model re-trained on it and [`ANALYSIS.md`](ANALYSIS.md)) ran on 2026-12-11 the same way. The team-strength model in the API ran on 2026-12-12, unattended overnight, from a one-paragraph brief, the drift check on 2026-12-13 the same way, and its v2 rule on 2026-12-14. Every commit carries a `Co-Authored-By: Claude Opus 5.5` trailer
 and was made under the owner's git identity.
 
-**What Claude wrote:** the code, the tests, the SQL, the notebook, the model and its card, the synthetic fixture
+**What Claude wrote:** the code, the tests, the SQL, the notebook, [`ANALYSIS.md`](ANALYSIS.md), the model and its card, the synthetic fixture
 and its generator, the migration, the CI workflow, `compose.yaml`, the Dockerfile and this README.
 
 **What checked it:** a fresh Opus reviewer read the finished code and found 14 issues
