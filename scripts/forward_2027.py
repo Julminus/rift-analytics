@@ -16,7 +16,8 @@ The analysis writes:
 It refuses to run before 2028-01-08, on any model or 2026 file but the registered ones
 (sha256), on a 2026 file that no longer reads as 7,474 + 2,312 games, without the git tag
 prereg-s18k-final, on a 2027 file other than the one recorded in a committed input.json, on a file
-with more than 1% of its games dated outside 2027, or on a 2027 batch under 5,000 games.
+with more than 1% of its games dated outside 2027, on a 2027 batch under 5,000 games, or
+while an earlier run's forward-2027.json isn't committed (amendment 1).
 `--stand-in DIR` runs the same code on DIR's synthetic files (for the tests): it skips the
 date, sha256, git and size checks, refuses the registered model and 2026 file, and writes to
 DIR/out.
@@ -84,6 +85,14 @@ def git(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
     except FileNotFoundError:
         raise SystemExit("refused: the registered run needs git") from None
+
+
+def committed(path: Path) -> bool:
+    """git tracks `path` and it is as committed at HEAD."""
+    return not (
+        git("ls-files", "--error-unmatch", str(path)).returncode
+        or git("diff", "--quiet", "HEAD", "--", str(path)).returncode
+    )
 
 
 def k_for(m: int) -> int:
@@ -178,10 +187,7 @@ def recorded_input(path: Path, out: Path, stand_in: bool) -> dict[str, Any]:
     first = out / "input.json"
     if not first.exists():
         raise SystemExit(f"refused: no {first}; run with --record, commit and push it first")
-    if not stand_in and (
-        git("ls-files", "--error-unmatch", str(first)).returncode
-        or git("diff", "--quiet", "HEAD", "--", str(first)).returncode
-    ):
+    if not stand_in and not committed(first):
         raise SystemExit(f"refused: {first} is not committed as it is; commit and push it first")
     kept: dict[str, Any] = json.loads(first.read_text(encoding="utf-8"))
     if s.sha256(path) != kept["sha256"]:
@@ -325,6 +331,12 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(record_input(new, out, stand_in), indent=2))
         return
     record = recorded_input(new, out, stand_in)
+    last = out / "forward-2027.json"
+    if not stand_in and last.exists() and not committed(last):  # amendment 1, see the prereg
+        raise SystemExit(
+            f"refused: {last} isn't committed as it is; the first complete run is the registered"
+            " result, so commit every output of a run before running again"
+        )
     code = None if stand_in else code_record()
 
     alone = games_from_csv([new])
