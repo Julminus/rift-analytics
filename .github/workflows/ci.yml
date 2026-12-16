@@ -40,7 +40,7 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     services:
       postgres:
-        image: postgres:17.7-alpine
+        image: mirror.gcr.io/library/postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2  # Docker Hub image via Google's mirror (GitHub runners hit Docker Hub pull limits on 2026-12-16); same digest as Docker Hub
         env:
           POSTGRES_USER: rift
           POSTGRES_PASSWORD: rift
