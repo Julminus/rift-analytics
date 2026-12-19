@@ -16,8 +16,9 @@ The analysis writes:
 It refuses to run before 2028-01-08, on any model or 2026 file but the registered ones
 (sha256), on a 2026 file that no longer reads as 7,474 + 2,312 games, without the git tag
 prereg-s18k-final, on a 2027 file other than the one recorded in a committed input.json, on a file
-with more than 1% of its games dated outside 2027, on a 2027 batch under 5,000 games, or
-while anything in its output folder isn't committed (amendments 1 and 2).
+with more than 1% of its games dated outside 2027, on a 2027 batch under 5,000 games, on a
+2027 patch name that isn't a plain file name (amendment 3), or while anything in its output
+folder, ignored files included, isn't committed (amendments 1 to 3).
 `--stand-in DIR` runs the same code on DIR's synthetic files (for the tests): it skips the
 date, sha256, git and size checks, refuses the registered model and 2026 file, and writes to
 DIR/out.
@@ -31,6 +32,7 @@ import argparse
 import itertools
 import json
 import math
+import re
 import subprocess
 import sys
 from datetime import UTC, date, datetime
@@ -96,8 +98,8 @@ def committed(path: Path) -> bool:
 
 
 def clean(folder: Path) -> bool:
-    """Nothing under `folder` is changed, staged or untracked since HEAD (amendments 1 and 2)."""
-    status = git("status", "--porcelain", "--untracked-files=all", "--", str(folder))
+    """Nothing under `folder` is changed, staged, untracked or ignored (amendments 1 to 3)."""
+    status = git("status", "--porcelain", "--untracked-files=all", "--ignored", "--", str(folder))
     return not (status.returncode or status.stdout.strip())
 
 
@@ -337,7 +339,7 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(record_input(new, out, stand_in), indent=2))
         return
     record = recorded_input(new, out, stand_in)
-    if not stand_in and not clean(out):  # amendments 1 and 2
+    if not stand_in and not clean(out):  # amendments 1 to 3
         raise SystemExit(
             f"refused: {out} holds changes that aren't committed; the first complete run is"
             " the registered result, so commit every output of a run (a failed run's too)"
@@ -349,6 +351,10 @@ def main(argv: list[str] | None = None) -> None:
     inside = alone["game_date"].ge(SINCE) & alone["game_date"].lt(UNTIL)
     if (~inside).sum() > MAX_OUTSIDE * len(alone):  # another season's file, not stray games
         raise SystemExit(f"refused: {(~inside).sum()} of {len(alone)} games are outside 2027")
+    patches = sorted(alone.loc[inside, "patch"].dropna().unique())
+    # amendment 3: each patch names a file in `out`; "x/../../y" would write outside it
+    if odd := [p for p in patches if not re.fullmatch(r"[0-9A-Za-z._ -]+", p)]:
+        raise SystemExit(f"refused: patch names that aren't plain file names: {odd}")
     meta = json.loads(model_path.with_suffix(".json").read_text(encoding="utf-8"))
     trained_on = meta["trained_on_patches"]
     model = joblib.load(model_path)
@@ -365,7 +371,6 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(f"refused: {len(batch)} games in the 2027 batch, under {MIN_GAMES}")
     # Calibration first, in memory: a failure here (say, games without teams) shows nothing.
     cal = calibration(batch, training, model, s.season_results(new, SINCE, UNTIL))
-    patches = sorted(alone.loc[inside, "patch"].dropna().unique())
     reports, codes = run_drift(games, trained_on, model, patches, out)
     result = {
         "prereg": "docs/prereg-s18k-2027.md",

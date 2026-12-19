@@ -252,8 +252,11 @@ def test_the_registered_path_with_git_faked(
     f.main(["--record"])
     # amendment 2: a failed run's leftover output, before any forward-2027.json, is refused too
     dirty.add(str(f.OUT / "season.json"))
-    with pytest.raises(SystemExit, match="first complete run"):
-        f.main([])
+    with monkeypatch.context() as m:
+        m.setattr(f, "calibration", lambda *a, **k: pytest.fail("a statistic was computed"))
+        with pytest.raises(SystemExit, match="first complete run"):
+            f.main([])
+    assert not (f.OUT / "season.json").exists()  # refused before anything is written
     dirty.clear()
     f.main([])
     result = json.loads((f.OUT / "forward-2027.json").read_text())
@@ -276,6 +279,7 @@ def test_the_registered_path_with_git_faked(
     games = games_from_csv([f.RAW / f.NEW_NAME, f.RAW / f.REF_NAME])
     n = len(split(games, trained, since=f.SINCE, until=f.UNTIL)[1])
     monkeypatch.setattr(f, "MIN_GAMES", n)
+    f.main([])  # exactly at both floors: runs
 
     def one_short(*args: Any, **kw: Any) -> tuple[pd.DataFrame, pd.DataFrame]:
         reference, batch = split(*args, **kw)
@@ -339,9 +343,35 @@ def test_committed_and_clean_ask_real_git(tmp_path: Path, monkeypatch: pytest.Mo
     assert f.committed(path)
     assert not f.clean(out)  # another output, untracked
     (out / "season.json").unlink()
+    Path("other").write_text("changed\n")
+    assert f.clean(out)  # a change outside the folder doesn't count
+    Path(".git/info").mkdir(exist_ok=True)
+    Path(".git/info/exclude").write_text("*.json\n")
+    (out / "season.json").write_text("{}\n")
+    assert not f.clean(out)  # ignored, still not committed (amendment 3)
+    (out / "season.json").unlink()
     path.write_text("{ }\n")
     assert not f.committed(path)  # changed since
     assert not f.clean(out)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "no-repo"))
+    path.write_text("{}\n")
+    assert not f.clean(out)  # git fails: not clean
+
+
+@pytest.mark.parametrize("name", ["x/../../escaped", "x\\..\\..\\escaped"])
+def test_a_patch_name_cant_write_outside_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    d = _stand_in(tmp_path / "s", games=600)
+    new = pd.read_csv(d / f.NEW_NAME, dtype=str, keep_default_na=False)
+    new.loc[new["patch"].eq("17.10"), "patch"] = name
+    new.to_csv(d / f.NEW_NAME, index=False)
+    f.main(["--stand-in", str(d), "--record"])
+    monkeypatch.setattr(f, "calibration", lambda *a, **k: pytest.fail("a statistic was computed"))
+    with pytest.raises(SystemExit, match="plain file names"):
+        f.main(["--stand-in", str(d)])
+    assert sorted(p.name for p in (d / "out").iterdir()) == ["input.json"]
+    assert not list(tmp_path.rglob("escaped*"))
 
 
 def test_k_matches_s18h() -> None:

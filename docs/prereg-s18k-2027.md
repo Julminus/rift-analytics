@@ -369,3 +369,16 @@ outputs, and the rule that every output is committed unedited is the one under "
 steps". A limit it didn't state: deleting all of a failed run's uncommitted outputs leaves the
 folder clean, so a re-run then leaves no trace of it. A git check can't see what was never
 committed; the public history is the check, as under "Limits".
+
+**Amendment 3 (2026-12-19, before 2027, S18m audit): ignored files count, and a patch name
+can't point outside the folder.** Two gaps in the guards, found by trying them on purpose:
+a file in `docs/results/forward-2027/` that git ignores (through `.gitignore`,
+`.git/info/exclude` or a global ignore file) didn't count as uncommitted, so a re-run could overwrite it without a
+trace; and each patch's report is written to `patch-<name>.json`, so a 2027 file whose patch
+column held a name like `x/../../y` would make the run write a `.json` outside that folder
+(on Windows, where the path is resolved as text, it does). The analysis now counts ignored
+files as uncommitted, and refuses, before any statistic is computed or anything written,
+when a 2027 patch name holds anything but ASCII letters, digits, `.`, `_`, `-` or spaces.
+Oracle's Elixir's patch names (`16.01`) pass. No rule, threshold, seed,
+batch or statistic changes; the code record lists `scripts/forward_2027.py` as changed, as it
+already did.
