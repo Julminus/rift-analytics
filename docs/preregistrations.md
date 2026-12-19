@@ -34,11 +34,11 @@ Dates are the registration commit's (UTC+7). "Order" is explained in the last se
 |---|---|---|---|---|---|---|---|---|
 | S18b | 2026-12-11 | [How much of a 15-minute gold lead's value is really "better teams get leads"?](../ANALYSIS.md#6-is-a-lead-really-just-the-better-team) | [prereg](prereg-s18b-team-strength.md), [`7297dc4`](https://github.com/Julminus/rift-analytics/commit/7297dc4) | [`4fd94eb`](https://github.com/Julminus/rift-analytics/commit/4fd94eb) | Relative change in gold's log-odds coefficient once pre-game Elo is added (bootstrap interval); held-out log loss with and without Elo. Expected: gold shrinks by 10% to 30%; Elo lowers log loss by less than 0.01 | Gold shrinks by 5.8% (bootstrap 4.9–6.8%), 0.546 to 0.514 per 1,000 gold, on 7,445 rated games; held-out log loss 0.5095 to 0.4964, a drop of 0.013 | No verdict rule. "As registered: gold's coefficient shrinks by 5.8% ... below the expected 10–30%"; Elo's gain "bigger than expected" | too close to call |
 | S18c | 2026-12-11 | [Would re-training before each patch predict that patch better?](../ANALYSIS.md#5-can-a-model-call-the-game-at-15) | [prereg](prereg-s18c-staleness.md), [`0385680`](https://github.com/Julminus/rift-analytics/commit/0385680) | [`e7177d6`](https://github.com/Julminus/rift-analytics/commit/e7177d6) | Pooled per-game log loss, frozen minus re-trained, bootstrap 95% interval (seed 18). Expected: re-training helps by less than 0.005, interval including 0 | −0.0001 (−0.0004 to 0.0001) on the 2,312 test games: re-training 0.0001 worse; no patch differs by more than 0.0025 | No verdict rule. "Not in 2026 ... Re-training gained nothing" (expected "less than 0.005") | too close to call |
-| S18f | 2026-12-13 | [Would the drift check stay quiet on 2026's held-out games and catch a model broken on purpose?](../README.md#watching-for-drift) | [prereg](prereg-s18f-drift.md), [`12091fe`](https://github.com/Julminus/rift-analytics/commit/12091fe) | [`1f28147`](https://github.com/Julminus/rift-analytics/commit/1f28147) | Alert rule A/B/C on batches of 100+ games. Expected: no 2026 window with 100+ games alerts; 200 unchanged 300-game batches alert at most 5%; gold ×1.5 and ×2, results flipped 10% and 20%, blue's wins cut 20% alert at least 80% | No alert on any of the 9 windows with 100+ games. Unchanged batches 7.0% (14 of 200); gold ×1.5 75.5%, ×2 100%; flipped 10% 92.5%, 20% 100%; blue's wins cut 20% 100% | No verdict rule. "At most 5%: **missed**"; "×1.5 and ×2 at least 80%: **×1.5 missed**"; the flips and blue's wins "held" | shown |
+| S18f | 2026-12-13 | [Would the drift check stay quiet on 2026's held-out games and catch a model broken on purpose?](../README.md#watching-for-drift) | [prereg](prereg-s18f-drift.md), [`12091fe`](https://github.com/Julminus/rift-analytics/commit/12091fe) | [`1f28147`](https://github.com/Julminus/rift-analytics/commit/1f28147) | Alert rule A/B/C on batches of 100+ games. Expected: no 2026 window with 100+ games alerts; 200 unchanged 300-game batches alert at most 5%; gold ×1.5 and ×2, results flipped 10% and 20%, blue's wins cut 20% alert at least 80% | No alert on any of the 9 windows with 100+ games. Unchanged batches 7.0% (14 of 200); gold ×1.5 75.5%, ×2 100%; flipped 10% 92.5%, 20% 100%; blue's wins cut 20% 100% | No verdict rule. "at most 5%: **missed**"; "×1.5 and ×2 at least 80%: **×1.5 missed**"; the flips and blue's wins "held" | shown |
 | S18h-1 | 2026-12-14 | [Which drift rule, chosen on 2026 alone, meets the false-alarm and power targets v1 missed?](../README.md#watching-for-drift) | [prereg](prereg-s18h-drift-2025.md), [`028ff32`](https://github.com/Julminus/rift-analytics/commit/028ff32) (targets, 16-rule grid, selection rule) | [`5ca2c34`](https://github.com/Julminus/rift-analytics/commit/5ca2c34) | Targets on 200 random batches: false alarms at most 5%, gold ×1.5 caught at least 80%. Of the 16 rules, among those meeting both on search patches 16.16–16.17, the smallest minimum batch (then fewer false alarms, more power, nearer v1); the pick run once on held-out 16.18–16.23 | v2 picked: v1's thresholds, judged only on 400+ games. False alarms 2.5% (search) / 1.0% (held out); gold ×1.5 caught 85.5% / 97.0% | "met" on both targets (held-out power: see Notes) | too close to call |
 | S18h-2 | 2026-12-14 | [Does the 2026 model break on the 2025 season?](../README.md#watching-for-drift) | [`45e852f`](https://github.com/Julminus/rift-analytics/commit/45e852f) (v2 and the 2025 plan), final after two reviews [`8ceb4e2`](https://github.com/Julminus/rift-analytics/commit/8ceb4e2) | [`9fb2fae`](https://github.com/Julminus/rift-analytics/commit/9fb2fae) | v2 on the 2025 season and each month, read in order: season alerts through B or C = broke; else 2 or 3 judged months (by how many are judged) alerting through B or C = part of 2025 broke; else season alerts through PSI alone = the game moved, the model held; else not shown to break | 9,224 games, no alert: excess log loss −0.0295 (−0.0372 to −0.0220), calibration-in-the-large −0.0002 (−0.0084 to 0.0083), largest PSI 0.10; January to October all "ok" | "**Not shown to break**" | shown |
 | S18i | 2026-12-14 | [Is the 2026 model under-confident on 2025, and is it the mix of teams?](../README.md#watching-for-drift) ([results page](results/calibration-s18i.md)) | [prereg](prereg-s18i-calibration-2025.md), [`054056f`](https://github.com/Julminus/rift-analytics/commit/054056f) | [`7283fea`](https://github.com/Julminus/rift-analytics/commit/7283fea) (first run); [`862401e`](https://github.com/Julminus/rift-analytics/commit/862401e) (re-run after a bug fix, the one reported) | Calibration slope `b` per season with a team-pair cluster bootstrap: interval wholly above 1 = under-confident. Then on rated games, the 2025 − 2026 gap without Elo (D0) and with it (D1): D1's interval above 0 and D1 ≥ D0 / 2 = the gap persists after team strength | 2025: 1.178 (1.122 to 1.226); 2026 held out: 0.960 (0.875 to 1.051); gap 0.217 (0.114 to 0.315). D0 = 0.184 (0.075 to 0.290), D1 = 0.160 (0.050 to 0.270) | "under-confident on 2025"; "more under-confident on 2025 than on 2026's held-out games"; "the gap persists after team strength": "not explained by the mix of teams, as Elo measures it" | too close to call (first run) |
-| S18k | 2026-12-15 | [Does the model hold on the 2027 season, and does the lead-spread reading replicate?](../README.md#watching-for-drift) | [prereg](prereg-s18k-2027.md), [`6e1bbc9`](https://github.com/Julminus/rift-analytics/commit/6e1bbc9); registered version [`42bd219`](https://github.com/Julminus/rift-analytics/commit/42bd219) (tag `prereg-s18k-final`); 2 amendments, each with a correction | none yet: the run is on the first download made on or after 2028-01-08 | Question 1: v2 drift verdict on the 2027 season by the S18h decision rule (k judged months by a fixed table). Question 2: `b_raw`, `b_std`, `c_eff` with a team-pair bootstrap (seed 27), read as replicates / partly / does not replicate / not tested | not run | not run | registered before any 2027 game exists |
+| S18k | 2026-12-15 | [Does the model hold on the 2027 season, and does the lead-spread reading replicate?](../README.md#watching-for-drift) | [prereg](prereg-s18k-2027.md), [`6e1bbc9`](https://github.com/Julminus/rift-analytics/commit/6e1bbc9); registered version [`42bd219`](https://github.com/Julminus/rift-analytics/commit/42bd219) (tag `prereg-s18k-final`); 3 amendments, the first two each with a correction | none yet: the run is on the first download made on or after 2028-01-08 | Question 1: v2 drift verdict on the 2027 season by the S18h decision rule (k judged months by a fixed table). Question 2: `b_raw`, `b_std`, `c_eff` with a team-pair bootstrap (seed 27), read as replicates / partly / does not replicate / not tested | not run | not run | registered before any 2027 game exists |
 
 ## Notes
 
@@ -48,12 +48,12 @@ see below) and S18k (all before any 2027 game). The others were not edited after
 commit.
 
 - **S18b.** "Two post-hoc caveats (added after a review, not registered)": a logistic
-  coefficient tends to grow when any predictor joins, so on the probability scale the change
-  is 9.0% (linear probability model 10.0%, no interval), and a noisy Elo makes 5.8–10% a
-  lower bound. "Also post hoc": a gold × Elo interaction of 0.011 per 100 points (−0.019 to
-  0.041). The sensitivity runs (K = 10, K = 30, a 20-game minimum: 5.2%, 6.1%, 5.7%) were
-  registered. The prereg's "Games used" names the 9,786 games with 15-minute data and says
-  the rated count is reported; it is 7,445.
+  coefficient tends to grow whenever another predictor of the result joins, so on the
+  probability scale the change is 9.0% (linear probability model 10.0%, no interval), and a
+  noisy Elo likely makes 5.8–10% a lower bound. "Also post hoc": a gold × Elo interaction of
+  0.011 per 100 points (−0.019 to 0.041). The sensitivity runs (K = 10, K = 30, a 20-game
+  minimum: 5.2%, 6.1%, 5.7%) were registered. The prereg's "Games used" names the 9,786 games
+  with 15-minute data and says the rated count is reported; it is 7,445.
 - **S18c.** Limits the analysis states: the re-trained fit always contains all 7,474 frozen
   games, on 16.16 the two models are the same by construction, and "every earlier patch"
   includes some games played after a test patch began.
@@ -72,26 +72,29 @@ commit.
   watch for; that led to S18i. Patch 15.17 alerted through PSI alone; patches are reported,
   not counted.
 - **S18i.** A review after the first run found the bootstrap's team-pair clusters attached by
-  position, not game id (about 4 of 2025's 10,044 games and 8 of 2026's 9,966 took another
-  game's pair). `425ff39` fixed it; the re-run (`862401e`) is reported, and only interval ends
-  moved, by 0.002 or less. The results page: the prereg's bug clause "covers a run that fails;
-  applying it to a silent bug found by review after the results were seen is an extension,
-  disclosed here". "Post hoc, not registered": with each feature rescaled to the training
-  spread the 2025 slope is 0.94 (0.90 to 0.98) and the gap is no longer shown (−0.047, −0.150
-  to 0.051), committed separately in `3a48df6`
-  ([`calibration-s18i-posthoc.json`](results/calibration-s18i-posthoc.json)).
+  position, not game id (about 4 of 2025's 10,044 games with a result and 8 of 2026's 9,966,
+  by the review's count, took another game's pair). `425ff39` fixed it; the re-run
+  (`862401e`) is reported, and only interval ends moved, by 0.002 or less. The results page:
+  the prereg's bug clause "covers a run that fails; applying it to a silent bug found by
+  review after the results were seen is an extension, disclosed here". "Post hoc, not
+  registered": with each feature rescaled to the training spread the 2025 slope is 0.94 (0.90
+  to 0.98) and the gap is no longer shown (−0.047, −0.150 to 0.051), committed separately in
+  `3a48df6` ([`calibration-s18i-posthoc.json`](results/calibration-s18i-posthoc.json)).
 - **S18k.** The rule and both margins of question 2 "were written after S18i's post hoc
   numbers were seen", which "is why 2025 can't count as a test of it and 2027 can" (the
   prereg says so). Versions on GitHub: `6e1bbc9` (first), `b128e4c` (after two reviews, tag
   `prereg-s18k`), `42bd219` (after a third, tag `prereg-s18k-final`, the registered text),
-  `d6c1b93` (a bug fix, after the tag: it appended the bullet that names it to the registered
+  `d6c1b93` (a bug fix, after the tag: it added the bullet that names it to the registered
   text's "What changed after the two reviews" section and reworded one registered paragraph in
   place; the prereg's "A note on `d6c1b93`" says so and keeps the tagged wording as the
-  registered one). Appended after the tag, the first three saying that no
-  rule, threshold, seed, batch or statistic changes: amendment 1 (`f321826`, a re-run
-  can't replace an uncommitted result) and its correction (`d96a07d`), amendment 2
-  (`c1bc940`, the output folder must be clean before every run) and its correction
-  (`0f1912b`, which corrects a citation and states a limit, and changes no rule).
+  registered one). Appended after the tag: amendment 1 (`f321826`, a re-run can't replace an
+  uncommitted result; the same commit added the note on `d6c1b93` and two edge cases left as
+  registered) and its correction (`d96a07d`), amendment 2 (`c1bc940`, the output folder must
+  be clean before every run) and its correction (`0f1912b`, which corrects a citation and
+  states a limit, and changes no rule), and amendment 3 (`bdd08b2`: ignored files count as
+  uncommitted, and a patch name holding anything but ASCII letters, digits, `.`, `_`, `-` or spaces
+  is refused). Amendments 1 to 3 and the correction to amendment 1 each say that no rule,
+  threshold, seed, batch or statistic changes.
 
 ## How the order was checked
 
@@ -116,8 +119,8 @@ Reading: **shown** if both gaps are at least 300 s; **too close to call** if eit
 | S18h-2, final | `8ceb4e2` 2026-12-14 02:47:20 | 2026-12-13 19:48:50 (49155570590) | `9fb2fae` 09:32:09 | as above | 24,289 s | 24,199 s | shown |
 | S18i, first run | `054056f` 2026-12-14 09:53:18 | 02:54:49 (49201644076) | `7283fea` 09:56:06 | 02:57:34 (49201961508) | 168 s | 77 s | too close to call |
 | S18i, re-run | `054056f` | as above | `862401e` 09:59:56 | 03:01:25 (49202398445) | 398 s | 307 s | shown |
-| S18k | `6e1bbc9` 2026-12-15 02:49:55 | 2026-12-14 19:51:26 (49377633655) | none | – | – | – | before 2027 |
-| S18k, registered version | `42bd219` 2026-12-15 03:08:15 | 2026-12-14 20:09:50 (49381375458) | none | – | – | – | before 2027 |
+| S18k | `6e1bbc9` 2026-12-15 02:49:55 | 2026-12-14 19:51:25 (push; run 49377633655 at 19:51:26) | none | – | – | – | before 2027 |
+| S18k, registered version | `42bd219` 2026-12-15 03:08:15 | 2026-12-14 20:09:49 (push; run 49381375458 at 20:09:50) | none | – | – | – | before 2027 |
 
 **Where the order can't be shown from timestamps.**
 
