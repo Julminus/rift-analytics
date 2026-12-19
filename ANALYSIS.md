@@ -2,9 +2,11 @@
 
 Six questions about early leads, most of them ones a caster gets asked on air, answered from
 the professional games played in 2026 (9,786 with 15-minute data; sections 2, 4, 5 and 6 use
-subsets, each stated where it's used). Every number below comes from [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
+subsets, each stated where it's used). Every number below comes from, or is computed from, [`docs/results/analysis-s18.json`](docs/results/analysis-s18.json)
 (written by [`scripts/analysis_s18.py`](scripts/analysis_s18.py)) or, for the model, from
-[`docs/results/model-s18.json`](docs/results/model-s18.json). Rates come with 95% intervals,
+[`docs/results/model-s18.json`](docs/results/model-s18.json), except the whole file's figures in "The data" (recorded in
+[`docs/results/README.md`](docs/results/README.md#real-data-session-6-2026-12-11)) and section 5's drift-check and 2025
+numbers (sources linked in section 5 and in the README's ["Watching for drift"](README.md#watching-for-drift)). Rates come with 95% intervals,
 because a league plays a few hundred games a year and a few hundred games are noisy.
 
 > **In short**
@@ -272,7 +274,11 @@ a subset with a different fit, so they don't compare with section 5's 0.503.)
 
 ## Limits
 
-- **One year.** Every number is 2026's; nothing here has been checked on another season.
+- **One year, apart from section 5.** Every number is 2026's except section 5's 2025 ones: the
+  2026 model's registered checks on 2025 (the drift run, and the calibration slope with its Elo check) and post hoc
+  readings beside them (what its negative excess log loss means, and 2025's smaller leads with
+  the rescaled slope). Nothing else here, sections 1 to 4 and 6 included, has been checked on
+  another season.
 - **Team strength is one Elo rating.** Section 6 uses a simple rating with no side advantage,
   no margin of victory and one pool for every league; a team listed under a new id would
   restart at 1,500 (section 6 says what a noisy rating means). Sections 1 to 5 don't control

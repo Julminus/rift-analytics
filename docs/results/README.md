@@ -32,7 +32,7 @@ listed in [`../preregistrations.md`](../preregistrations.md).
 
 The input is Oracle's Elixir's `2026_LoL_esports_match_data_from_OraclesElixir.csv`,
 downloaded on 11 December 2026 (79,962,118 bytes, SHA-256 starting `37833c6e53d61222`; 119,592 rows,
-9,966 games, 1 January to 6 December 2026). The file isn't in the repository, and
+9,966 games from 44 leagues, 1 January to 6 December 2026, patches 15.24 to 16.23). The file isn't in the repository, and
 Oracle's Elixir updates it every six hours, so a later download won't match byte for byte.
 
 - `model-s18.json`: `rift-analytics train --out models --json docs/results/model-s18.json`
