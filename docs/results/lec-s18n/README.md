@@ -66,7 +66,8 @@ For comparison, 2026 (where the hypothesis came from): comebacks 20.4% (33 of 16
 
 - **The pool LEC is compared with changed between seasons.** The 2025 file's 805 LPL games
   are all "partial" (no 15-minute data), so no LPL game is in 2025's analysed set (2026's
-  had 536); and the Americas' top leagues are LTA N and LTA S in 2025 (LCS and CBLOL in 2026).
+  had 536); and the Americas' top leagues are LTA N and LTA S in 2025, plus 40 games under
+  `LTA` itself (LCS and CBLOL in 2026).
   Both tests compare LEC with whatever else the season holds, so this changes what "the
   others" are; it doesn't change the registered reading.
 - The prereg's power figure for H1 (0.90 at 2026's full effect) used the null's variance on
