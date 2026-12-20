@@ -12,8 +12,8 @@ numbers they judge were computed. The order was checked from git, not taken from
 each test, the commit that added the prereg against the first commit holding its results (git
 committer times, from this PC's clock), and when each was on GitHub: the earlier of the first
 GitHub Actions run whose head contains the commit and the first push event that contains it
-(GitHub's clock; the events API misses some pushes, so this is an upper bound on the push;
-S18n's push times are the repository activity API's).
+(GitHub's clock; the events API misses some pushes, so this is an upper bound on the push).
+S18n's push times are the repository activity API's.
 The PC's clock ran about 76 to 85 s behind GitHub's on 2026-12-14/15 (measured against
 api.github.com in the sprint's other repos that week; this repo's README doesn't measure it),
 so gaps under 5 minutes are called **too close to call from timestamps**. A commit time is
@@ -149,10 +149,11 @@ Reading: **shown** if both gaps are at least 300 s; **too close to call** if eit
 - **S18n**: the PC's clock was about 14 to 20 s *ahead* of GitHub's that night (measured
   against api.github.com), so its true gap B is about 565 s, still over 300 s. Its push times
   are from the repository activity API (`repos/.../activity`), because the events API had
-  not listed those pushes about 50 minutes later (checked 23:04 UTC). The run itself started at 22:21:41 UTC by the PC's
-  clock, after the registration's CI run had finished green; the output holds no timestamp,
-  so that start time is the session's own record (the run takes about 20 s, consistent with
-  the results commit at 22:22:05).
+  not listed those pushes 40 to 50 minutes after them (checked 23:04 UTC; still none at
+  23:20). The run itself started at 22:21:41 UTC by the PC's clock, after the
+  registration's CI run had finished green; the output holds no timestamp, so that start
+  time is the session's own record (the run takes about 20 s, consistent with the results
+  commit at 22:22:05).
 - **S18h-2 and S18k** are the strongest: the 2025 run came about 7 hours after its final
   registration was on GitHub, and S18k was on GitHub (the four registration versions' CI runs all green) before any
   2027 game had been played. S18h-2 rests on one claim git can't check: that the 2025 file
