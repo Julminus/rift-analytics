@@ -6,7 +6,8 @@ SQL analyses with an exploration notebook, a 15-minute win-probability model tra
 MLflow, and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with one
 `make stack` in Docker and was load-tested with Locust. [`ANALYSIS.md`](ANALYSIS.md) asks
 what a 15-minute gold lead is worth, league by league (a test across the 18 leagues with at
-least 250 games doesn't show it differs, p = 0.27). Claude Code wrote the code, the tests,
+least 250 games doesn't show it differs, p = 0.27; LEC's higher comeback rate, noticed in
+2026, held on 2025 in a test written down first). Claude Code wrote the code, the tests,
 ANALYSIS.md and this README ([How this was built](#how-this-was-built)).
 
 [![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
@@ -23,7 +24,7 @@ ANALYSIS.md and this README ([How this was built](#how-this-was-built)).
 | What a gold lead is worth (an association, not the effect of a play) | every 1,000 gold multiplies the odds of winning by **1.75**; +1,520 gold turns a coin flip into a 70% favourite | [2026 season](#what-the-2026-season-says) |
 | API under load, 4 workers, one 60 s run | 100 Locust users, each waiting 0.5 to 1.5 s between requests: **95.8 req/s**, about what that think time allows, p95 140 ms, 0 failures in 5,722 requests | [Results](#results) |
 
-210 tests, all on synthetic data, the database ones against a real Postgres 17 (no SQLite
+227 tests, all on synthetic data, the database ones against a real Postgres 17 (no SQLite
 stand-in), with 99% branch coverage ([Results](#results)).
 
 ## Results
@@ -42,9 +43,10 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** the drift check's v2 rule (v1's thresholds, judged on 400+ games), chosen on 2026 by a pre-registered 16-rule grid before any 2025 game was on this machine | random 400-game batches, search patches 16.16–16.17 / held-out 16.18–16.23: false alarms **2.5% / 1.0%** (target at most 5%), gold ×1.5 caught **85.5% / 97.0%** (target at least 80%) ([`drift-s18h.json`](docs/results/drift-s18h.json)) |
 | **Real:** the 2026 model on the season before its own (2025, 9,224 games), by a test written down before the data arrived | **Not shown to break**: no drift alarm on the season or on any of its 10 full months; log loss 0.516 / ROC AUC 0.820, within noise of 2026's held-out 0.503 / 0.830; post hoc, its probabilities look slightly too cautious ([`drift-2025/`](docs/results/drift-2025/README.md)) |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
-| Tests | 210, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| **Real:** do LEC games swing more? Noticed in 2026, then tested on 2025 (9,224 games) by a test written down first | **Replicates**, as registered: the team 2k down at 15 won **20.8%** of LEC games (20 of 96) against 11.7% elsewhere (p = 0.0085); LEC's gold-lead slope 0.463 against 0.629 (p = 0.0073), but its team-pair cluster interval reaches 0 ([`lec-s18n/`](docs/results/lec-s18n/README.md)) |
+| Tests | 227, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
-All 7 pre-registered tests on one page (the 2027 one not yet run), missed expectations included, with the commits that show which registrations provably came first: [`docs/preregistrations.md`](docs/preregistrations.md).
+All 8 pre-registered tests on one page (the 2027 one not yet run), missed expectations included, with the commits that show which registrations provably came first: [`docs/preregistrations.md`](docs/preregistrations.md).
 
 All six sessions are done. Sessions 1 to 5 were built on a synthetic file in the same layout
 (Google Drive refused every download then, "Quota exceeded"); the real 2026 file arrived
@@ -74,8 +76,12 @@ its gold-lead curve).
 - **A 15-minute gold lead:** every 1,000 gold multiplies the odds of winning by 1.75;
   +1,520 gold makes a 70% favourite and +3,940 a 90% one. Teams 2,000+ behind won 12.2% of the
   time, in games 6.5 minutes longer.
-- **"A lead means less in this league":** not supported. The LEC looks loosest, but one
-  value for all 18 big leagues isn't rejected (p = 0.27).
+- **"A lead means less in this league":** not shown across leagues: one value for all 18
+  big leagues isn't rejected (p = 0.27). The LEC looked loosest, so that was tested on 2025
+  after the prediction was written down: LEC's comeback rate from 2k down was higher again
+  (20.8% against 11.7%) and its curve flatter, "replicates" as registered, though the flatter
+  curve isn't shown once repeat meetings of the same teams are allowed for
+  ([`lec-s18n/`](docs/results/lec-s18n/README.md)).
 - **Blue side** won 53.7%. Probably more of that edge is built before 15:00 than after, but
   about 30% of it (8% to 44%) is left once the state at 15 is accounted for.
 - **First dragon** is worth about 1,170 gold at 15 (960 to 1,360).
@@ -641,12 +647,15 @@ checked against the results files, not against the games.
 
 ## What's next
 
-1. **Test the LEC hypothesis on another year.** 2026 hints that LEC games swing more
-   (the flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues
-   with 60+ such games), but it was noticed in
-   the same data it would be tested on. The 2025 file (downloaded on 2026-12-14; only the
-   league-blind S18h, S18i and its post hoc run have read it, and S18i used team ids only for Elo and
-   clusters, with nothing per league or team) is the out-of-sample test: state the prediction, then run it.
+1. **The LEC hypothesis on 2027, and why.** 2026 hinted that LEC games swing more (the
+   flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues with 60+
+   such games), noticed in the same data. On 2025 it was registered first and then run
+   ([`docs/prereg-s18n-lec-2025.md`](docs/prereg-s18n-lec-2025.md)): **replicates**, the
+   comeback half robust to team-pair clustering and the slope half not
+   ([`docs/results/lec-s18n/`](docs/results/lec-s18n/README.md)). Left: the same test on
+   2027 (no 2027 game seen yet, so a prediction can still be made blind), with an interval
+   that allows for teams rather than team pairs; and the "why", which nothing here tests
+   (how evenly matched LEC teams are, draft or format).
 2. **Watch drift across seasons.** Within 2026, re-training before each patch gained nothing
    (gain in log loss −0.0001; [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)); a
    new season, with a new map or objectives, is where it could break. The check is built and

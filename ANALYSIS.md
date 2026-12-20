@@ -6,15 +6,18 @@ subsets, each stated where it's used). Every number below comes from, or is comp
 (written by [`scripts/analysis_s18.py`](scripts/analysis_s18.py)) or, for the model, from
 [`docs/results/model-s18.json`](docs/results/model-s18.json), except the whole file's figures in "The data" (recorded in
 [`docs/results/README.md`](docs/results/README.md#real-data-session-6-2026-12-11)) and section 5's drift-check and 2025
-numbers (sources linked in section 5 and in the README's ["Watching for drift"](README.md#watching-for-drift)). Rates come with 95% intervals,
+numbers (sources linked in section 5 and in the README's ["Watching for drift"](README.md#watching-for-drift)) and section 2's
+2025 test ([`docs/results/lec-s18n/`](docs/results/lec-s18n/README.md)). Rates come with 95% intervals,
 because a league plays a few hundred games a year and a few hundred games are noisy.
 
 > **In short**
 > - Every 1,000 gold at 15 multiplies a team's odds of winning by **1.75**: +1,520 makes an
 >   even game a 70% favourite, +3,940 a 90% one. Teams 2,000+ behind still won **12.2%**.
 > - No evidence that a lead is worth more in some leagues than in others (p = 0.27). The LEC's
->   comeback rate (**20.4%**) is the highest of 32 leagues, but that is weak evidence (p =
->   0.028, and it was noticed before it was tested).
+>   comeback rate (**20.4%**) is the highest of 32 leagues, which was noticed before it was
+>   tested (p = 0.028). On 2025, tested after the prediction was written down, LEC's
+>   comebacks were higher again (**20.8%** against 11.7%) and its curve flatter: "replicates"
+>   as registered, the flatter curve shown by the game-level test only.
 > - Blue won **53.7%**. Probably most of that edge goes with the state of the game at 15; in
 >   the model, about 30% of it (8–44%) is left once that state is accounted for.
 > - A model on the four 15-minute differences, tested on patches it never saw: log loss
@@ -94,10 +97,29 @@ Across the 32 leagues with at least 60 such games, a test of "the same comeback 
 everywhere" gives p = 0.028: some evidence that leagues differ, but weak once you remember
 that LEC was noticed first and tested second.
 
-**What a caster can say:** "In 2026, LEC teams came back from 2k down about one game in five,
-the highest rate of the 32 leagues with 60 or more such games" is true. (Leagues with fewer
-such games can run higher by chance.) "A lead is worth less in the LEC" is a hypothesis
-for another season's data (2025 is the out-of-sample test; see README What's next), not a finding.
+**On 2025, tested after the prediction was written down** (S18n:
+[`docs/prereg-s18n-lec-2025.md`](docs/prereg-s18n-lec-2025.md), results in
+[`docs/results/lec-s18n/`](docs/results/lec-s18n/README.md)). The registration predicted both
+2026 patterns for 2025, LEC against every other game: a higher comeback rate from 2k down,
+and a lower slope. On 2025's 9,224 games:
+
+- comebacks: LEC **20.8%** (20 of 96) against 11.7% (410 of 3,493), +0.091, one-sided
+  permutation p = 0.0085;
+- slope: LEC **0.463** log-odds per 1,000 gold against 0.629, −0.166, p = 0.0073.
+
+Both pass Holm at 0.05, so the registered reading is **replicates**. The registration also
+fixed a qualifier: a team-pair cluster interval, because the same teams meet again and again.
+The comeback difference's (+0.014 to +0.183) stays above 0; the slope difference's (−0.314 to
++0.025) reaches 0, so the flatter curve is shown by the game-level test, not by the cluster
+interval, and may rest on a few team pairs. Reported, not tested: LEC was 2nd of 29 leagues on
+comebacks in 2025 (HC first) and the flattest of 15 on slope; one slope for all 15 big leagues
+is still not rejected (p = 0.17).
+
+**What a caster can say:** "LEC teams came back from 2k down about one game in five, in 2026
+and again in 2025, against about one in eight elsewhere" is true, and the second season was
+a test, not a look. (It says nothing about why.) "A lead is worth less in the LEC" points the
+same way in both seasons, but it is the weaker half: a test across the big leagues doesn't
+reject one value for all of them, and its 2025 support doesn't survive the cluster interval.
 
 ## 3. Blue side: where does the edge come from?
 
@@ -274,11 +296,11 @@ a subset with a different fit, so they don't compare with section 5's 0.503.)
 
 ## Limits
 
-- **One year, apart from section 5.** Every number is 2026's except section 5's 2025 ones: the
+- **One year, apart from sections 2 and 5.** Every number is 2026's except section 5's 2025 ones: the
   2026 model's registered checks on 2025 (the drift run, and the calibration slope with its Elo check) and post hoc
   readings beside them (what its negative excess log loss means, and 2025's smaller leads with
-  the rescaled slope). Nothing else here, sections 1 to 4 and 6 included, has been checked on
-  another season.
+  the rescaled slope), and section 2's registered LEC test on 2025. Nothing else here,
+  sections 1, 3, 4 and 6 and the rest of section 2 included, has been checked on another season.
 - **Team strength is one Elo rating.** Section 6 uses a simple rating with no side advantage,
   no margin of victory and one pool for every league; a team listed under a new id would
   restart at 1,500 (section 6 says what a noisy rating means). Sections 1 to 5 don't control

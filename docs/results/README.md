@@ -85,6 +85,15 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   docs/results/calibration-s18i-posthoc.json` as committed at `65a8249`, on the same files,
   model, clusters, seeds and resamples; committed unedited at `3a48df6`. **Post hoc, not
   registered**: asked after S18i's result was seen. Seeded; a re-run writes the same file.
+- `lec-s18n/lec-2025.json`: `uv run --no-sync python scripts/lec_s18n.py --year 2025 --json
+  docs/results/lec-s18n/lec-2025.json` as committed at `596aea5`, on the 2025 file
+  (sha256 checked by the script), run once on 2026-12-21 as pre-registered in
+  [`../prereg-s18n-lec-2025.md`](../prereg-s18n-lec-2025.md) (same commit) and committed
+  unedited at `38c4c68`. `lec-s18n/lec-2026-in-sample.json` is the same script with
+  `--year 2026`, committed with the registration; its per-league tables equal
+  `analysis-s18.json`'s. Read in [`lec-s18n/README.md`](lec-s18n/README.md). Seeded; a
+  re-run writes the same file byte for byte (checked for both; the script refuses to write
+  over an existing output, so re-run to another path).
 - `s18-graphql.png`: a screenshot of the API's explorer (`rift-analytics serve` on that
   database and model) running one query.
 - `locust-s18-real-100users-4workers_stats.csv`: `make loadtest` (100 users, 60 s, 4 API

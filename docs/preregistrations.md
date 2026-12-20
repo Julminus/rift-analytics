@@ -7,7 +7,7 @@ recomputes nothing.
 
 **How to read this.** "Pre-registered" here means that the question, the method, the
 statistics and either an expected result (S18b, S18c, S18f) or a rule that turns the result
-into a verdict (S18h, S18i, S18k) were committed in a `docs/prereg-*.md` file before the
+into a verdict (S18h, S18i, S18k, S18n) were committed in a `docs/prereg-*.md` file before the
 numbers they judge were computed. The order was checked from git, not taken from the text: for
 each test, the commit that added the prereg against the first commit holding its results (git
 committer times, from this PC's clock), and when each was on GitHub: the earlier of the first
@@ -39,7 +39,7 @@ Dates are the registration commit's (UTC+7). "Order" is explained in the last se
 | S18h-2 | 2026-12-14 | [Does the 2026 model break on the 2025 season?](../README.md#watching-for-drift) | [`45e852f`](https://github.com/Julminus/rift-analytics/commit/45e852f) (v2 and the 2025 plan), final after two reviews [`8ceb4e2`](https://github.com/Julminus/rift-analytics/commit/8ceb4e2) | [`9fb2fae`](https://github.com/Julminus/rift-analytics/commit/9fb2fae) | v2 on the 2025 season and each month, read in order: season alerts through B or C = broke; else 2 or 3 judged months (by how many are judged) alerting through B or C = part of 2025 broke; else season alerts through PSI alone = the game moved, the model held; else not shown to break | 9,224 games, no alert: excess log loss −0.0295 (−0.0372 to −0.0220), calibration-in-the-large −0.0002 (−0.0084 to 0.0083), largest PSI 0.10; January to October all "ok" | "**Not shown to break**" | shown |
 | S18i | 2026-12-14 | [Is the 2026 model under-confident on 2025, and is it the mix of teams?](../README.md#watching-for-drift) ([results page](results/calibration-s18i.md)) | [prereg](prereg-s18i-calibration-2025.md), [`054056f`](https://github.com/Julminus/rift-analytics/commit/054056f) | [`7283fea`](https://github.com/Julminus/rift-analytics/commit/7283fea) (first run); [`862401e`](https://github.com/Julminus/rift-analytics/commit/862401e) (re-run after a bug fix, the one reported) | Calibration slope `b` per season with a team-pair cluster bootstrap: interval wholly above 1 = under-confident. Then on rated games, the 2025 − 2026 gap without Elo (D0) and with it (D1): D1's interval above 0 and D1 ≥ D0 / 2 = the gap persists after team strength | 2025: 1.178 (1.122 to 1.226); 2026 held out: 0.960 (0.875 to 1.051); gap 0.217 (0.114 to 0.315). D0 = 0.184 (0.075 to 0.290), D1 = 0.160 (0.050 to 0.270) | "under-confident on 2025"; "more under-confident on 2025 than on 2026's held-out games"; "the gap persists after team strength": "not explained by the mix of teams, as Elo measures it" | too close to call (first run) |
 | S18k | 2026-12-15 | [Does the model hold on the 2027 season, and does the lead-spread reading replicate?](../README.md#watching-for-drift) | [prereg](prereg-s18k-2027.md), [`6e1bbc9`](https://github.com/Julminus/rift-analytics/commit/6e1bbc9); registered version [`42bd219`](https://github.com/Julminus/rift-analytics/commit/42bd219) (tag `prereg-s18k-final`); 3 amendments, the first two each with a correction | none yet: the run is on the first download made on or after 2028-01-08 | Question 1: v2 drift verdict on the 2027 season by the S18h decision rule (k judged months by a fixed table). Question 2: `b_raw`, `b_std`, `c_eff` with a team-pair bootstrap (seed 27), read as replicates / partly / does not replicate / not tested | not run | not run | registered before any 2027 game exists |
-| S18n | 2026-12-21 | [Do LEC games swing more? The 2026 hint, tested on 2025](../ANALYSIS.md#2-that-lead-means-less-in-this-league-does-it) | [prereg](prereg-s18n-lec-2025.md) (with the script, its tests and its 2026 in-sample output) | not yet run | H1: LEC's comeback rate from 2k+ down at 15 above all other games'; H2: LEC's slope of win on gold at 15 below the others'. One-sided permutation tests (10,000, seeds 18 and 19), Holm at 0.05; contradicted if the opposite one-sided p ≤ 0.025; team-pair cluster intervals as a qualifier. Read as replicates / partly replicates / mixed / contradicted / not shown | not run | not run | not run |
+| S18n | 2026-12-21 | [Do LEC games swing more? The 2026 hint, tested on 2025](../ANALYSIS.md#2-that-lead-means-less-in-this-league-does-it) ([results page](results/lec-s18n/README.md)) | [prereg](prereg-s18n-lec-2025.md), [`596aea5`](https://github.com/Julminus/rift-analytics/commit/596aea5) (with the script, its tests and its 2026 in-sample output) | [`38c4c68`](https://github.com/Julminus/rift-analytics/commit/38c4c68) | H1: LEC's comeback rate from 2k+ down at 15 above all other games'; H2: LEC's slope of win on gold at 15 below the others'. One-sided permutation tests (10,000, seeds 18 and 19), Holm at 0.05; contradicted if the opposite one-sided p ≤ 0.025; team-pair cluster intervals as a qualifier. Read as replicates / partly replicates / mixed / contradicted / not shown | 9,224 games. H1: 20.8% (20 of 96) against 11.7% (410 of 3,493), +0.091, p = 0.0085, cluster interval +0.014 to +0.183. H2: 0.463 against 0.629, −0.166, p = 0.0073, cluster interval −0.314 to +0.025 | "**replicates**"; H2 "shown by the game-level test, not by the cluster interval" | shown |
 
 ## Notes
 
@@ -96,6 +96,13 @@ commit.
   uncommitted, and a patch name holding anything but ASCII letters, digits, `.`, `_`, `-` or spaces
   is refused). Amendments 1 to 3 and the correction to amendment 1 each say that no rule,
   threshold, seed, batch or statistic changes.
+- **S18n.** The prereg was edited only before its first commit. Before it was written, the
+  2025 file had been read league-blind only (S18h, S18i and S18i's post hoc run), plus one
+  league-blind count while writing it (9,224 games, 3,589 with a 2k+ lead), which the prereg
+  states. It replaced an exercise LEARNING.md had left to the repository owner (his own blind
+  2025 prediction) and departs from S18k's sentence that a league hypothesis is his to
+  register; the prereg says both. The results page's post hoc notes (no LPL game in 2025's
+  analysed set, the Americas leagues renamed) are labelled there.
 
 ## How the order was checked
 
@@ -122,6 +129,7 @@ Reading: **shown** if both gaps are at least 300 s; **too close to call** if eit
 | S18i, re-run | `054056f` | as above | `862401e` 09:59:56 | 03:01:25 (49202398445) | 398 s | 307 s | shown |
 | S18k | `6e1bbc9` 2026-12-15 02:49:55 | 2026-12-14 19:51:25 (push; run 49377633655 at 19:51:26) | none | – | – | – | before 2027 |
 | S18k, registered version | `42bd219` 2026-12-15 03:08:15 | 2026-12-14 20:09:49 (push; run 49381375458 at 20:09:50) | none | – | – | – | before 2027 |
+| S18n | `596aea5` 2026-12-21 05:12:20 | 2026-12-20 22:12:26 (run 50686940212; no push event listed yet) | `38c4c68` 05:22:05 | 22:22:09 (50687991639) | 585 s | 579 s | shown |
 
 **Where the order can't be shown from timestamps.**
 
@@ -136,6 +144,10 @@ Reading: **shown** if both gaps are at least 300 s; **too close to call** if eit
 - **S18i's re-run** (the reported output) came 6 min 38 s after the registration commit, but
   it is the second run of the same registered method; the first run's results were seen
   before it.
+- **S18n**: the PC's clock was about 14 to 20 s *ahead* of GitHub's that night (measured
+  against api.github.com), so its true gap B is about 560 s, still over 300 s. The run itself
+  started at 22:21:41 UTC by the PC's clock, after the registration's CI run had finished
+  green.
 - **S18h-2 and S18k** are the strongest: the 2025 run came about 7 hours after its final
   registration was on GitHub, and S18k was on GitHub (the four registration versions' CI runs all green) before any
   2027 game had been played. S18h-2 rests on one claim git can't check: that the 2025 file
