@@ -73,6 +73,10 @@ def test_no_difference_is_not_shown() -> None:
         assert r["difference"] == pytest.approx(0, abs=1e-4)
         assert r["p_predicted"] + r["p_opposite"] >= 1  # both tails hold the observed value
         assert 0.2 < r["p_predicted"] < 0.8
+    # mid-range p-values pinned (seeded): they move with any change to the permutations
+    assert res["h1_comebacks"]["p_predicted"] * 301 == pytest.approx(154)
+    assert res["h2_slope"]["p_predicted"] * 301 == pytest.approx(144)
+    assert res["h2_slope"]["p_opposite"] * 301 == pytest.approx(158)
 
 
 def test_same_seed_same_p_values() -> None:
@@ -190,3 +194,80 @@ def test_the_cluster_qualifier_follows_the_side_the_test_found(
     monkeypatch.setattr(lec, "slope_test", lambda g, **_: fake(0.0073, [-0.314, -0.01]))
     res = lec.analyse(games(0.6, 0.6, 300, 1200), perms=10, draws=10)
     assert res["cluster_interval_agrees"] == {"h1": False, "h2": True}
+
+
+def test_registered_seeds_and_formulas_are_pinned() -> None:
+    # values from the code that rebuilt lec-2025.json byte for byte (S18o); leads on a
+    # 500-gold grid so some sit exactly on the 2,000 threshold
+    g = games(0.55, 0.6, 400, 1600)
+    g = g.assign(gold15=(g.gold15 / 500).round() * 500)
+    assert (g.gold15.abs() == 2000).sum() > 0
+    res = lec.analyse(g, perms=200, draws=50)
+    h1, h2 = res["h1_comebacks"], res["h2_slope"]
+    assert (h1["league_games"], h1["league_comebacks"]) == (210, 39)
+    assert (h1["others_games"], h1["others_comebacks"]) == (926, 114)
+    assert h1["others_rate"] == 0.1231
+    assert h1["difference"] == pytest.approx(h1["league_rate"] - h1["others_rate"], abs=1e-4)
+    assert h1["difference"] == 0.0626
+    assert h1["p_predicted"] == 5 / 201
+    assert h1["p_opposite"] == 200 / 201
+    assert h1["cluster_ci95"] == [0.0119, 0.0993]
+    assert (h2["league_slope"], h2["league_slope_se"]) == (0.4562, 0.0546)
+    assert h2["others_slope_se"] == 0.0304
+    assert h2["difference"] == -0.1348
+    assert h2["p_predicted"] == 3 / 201
+    assert h2["p_opposite"] == 199 / 201
+    assert h2["cluster_ci95"] == [-0.2291, -0.0235]
+    # LEC is the flatter of the two leagues: first on comebacks, first (lowest) on slope
+    assert res["descriptive"]["comeback_rank"]["rank"] == 1
+    assert res["descriptive"]["slope_rank"]["rank"] == 1
+
+
+@pytest.mark.parametrize(("p_opp", "contradicted"), [(0.025, True), (0.0251, False)])
+def test_contradicted_at_the_registered_0_025(
+    monkeypatch: pytest.MonkeyPatch, p_opp: float, contradicted: bool
+) -> None:
+    fake = {"p_predicted": 1 - p_opp, "p_opposite": p_opp, "cluster_ci95": [-0.2, -0.1]}
+    monkeypatch.setattr(lec, "comeback_test", lambda g, **_: fake)
+    monkeypatch.setattr(lec, "slope_test", lambda g, **_: {**fake, "cluster_ci95": [0.1, 0.2]})
+    res = lec.analyse(games(0.6, 0.6, 300, 1200), perms=10, draws=10)
+    assert res["contradicted"] == {"h1": contradicted, "h2": contradicted}
+    assert res["reading"] == ("contradicted" if contradicted else "not shown")
+
+
+def test_an_interval_ending_at_0_is_not_wholly_on_one_side(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = {"p_predicted": 0.001, "p_opposite": 0.999}
+    monkeypatch.setattr(lec, "comeback_test", lambda g, **_: {**fake, "cluster_ci95": [0.0, 0.1]})
+    monkeypatch.setattr(lec, "slope_test", lambda g, **_: {**fake, "cluster_ci95": [-0.1, 0.0]})
+    res = lec.analyse(games(0.6, 0.6, 300, 1200), perms=10, draws=10)
+    assert res["cluster_interval_agrees"] == {"h1": False, "h2": False}
+
+
+def test_season_games_keeps_one_calendar_year() -> None:
+    assert lec.season_games(FIXTURE, 2023).empty  # the 2024 games are not 2023's
+
+
+def test_season_games_refuses_a_game_without_teams(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = lec.season_results
+    monkeypatch.setattr(lec, "season_results", lambda *a: real(*a).iloc[1:])
+    with pytest.raises(ValueError, match="1 games have no teams"):
+        lec.season_games(FIXTURE, 2024)
+
+
+def test_main_writes_one_lf_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "2024_LoL_esports_match_data_from_OraclesElixir.csv").write_bytes(FIXTURE.read_bytes())
+    monkeypatch.setattr(lec, "RAW", raw)
+    monkeypatch.setattr(lec, "SHA256", {2024: lec.sha256(FIXTURE)})
+    out = tmp_path / "res" / "out.json"
+    monkeypatch.setattr(sys, "argv", ["lec_s18n.py", "--year", "2024", "--json", str(out)])
+    lec.main()
+    body = out.read_bytes()
+    assert b"\r\n" not in body
+    assert body.endswith(b"}\n")
+    res = json.loads(body)
+    assert res["input"]["sha256"] == lec.sha256(FIXTURE)
+    assert (res["games"], res["leagues"], res["reading"]) == (21, 3, "not testable")
