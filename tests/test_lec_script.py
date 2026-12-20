@@ -171,3 +171,22 @@ def test_main_refuses_a_wrong_file_and_a_second_run(
     out.write_text(json.dumps({}), encoding="utf-8")
     with pytest.raises(SystemExit, match="happens once"):
         lec.main()
+
+
+def test_the_cluster_qualifier_follows_the_side_the_test_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 2025's pattern: both supported, H1's interval above 0, H2's reaching 0
+    def fake(p: float, ci: list[float]) -> dict[str, object]:
+        return {"p_predicted": p, "p_opposite": 1 - p, "cluster_ci95": ci}
+
+    monkeypatch.setattr(lec, "comeback_test", lambda g, **_: fake(0.0085, [0.014, 0.183]))
+    monkeypatch.setattr(lec, "slope_test", lambda g, **_: fake(0.0073, [-0.314, 0.025]))
+    res = lec.analyse(games(0.6, 0.6, 300, 1200), perms=10, draws=10)
+    assert res["reading"] == "replicates"
+    assert res["cluster_interval_agrees"] == {"h1": True, "h2": False}
+    # flipped intervals: H1's reaching 0, H2's wholly below it
+    monkeypatch.setattr(lec, "comeback_test", lambda g, **_: fake(0.0085, [-0.01, 0.183]))
+    monkeypatch.setattr(lec, "slope_test", lambda g, **_: fake(0.0073, [-0.314, -0.01]))
+    res = lec.analyse(games(0.6, 0.6, 300, 1200), perms=10, draws=10)
+    assert res["cluster_interval_agrees"] == {"h1": False, "h2": True}
