@@ -6,8 +6,9 @@ the flatter-curve half is shown by the game-level test, not by the cluster inter
 The prediction, the tests and the readings were committed in
 [`docs/prereg-s18n-lec-2025.md`](../../prereg-s18n-lec-2025.md) (`596aea5`, with the script
 and its tests) before any number per league or team was computed on 2025. That commit's CI run
-(50686940212, created 2026-12-20T22:12:26Z) was green, and the run started at 22:21:41Z by
-the PC's clock (about 20 s ahead of GitHub's that night): about 9 minutes later. The raw
+(50686940212, created 2026-12-20T22:12:26Z) finished green at 22:15:11Z, and the run started
+at 22:21:41Z by the PC's clock (about 14 to 20 s ahead of GitHub's that night): about 9 minutes
+after the registration was on GitHub, 6 after its CI went green. The raw
 output, [`lec-2025.json`](lec-2025.json), was committed unedited in `38c4c68`.
 [`lec-2026-in-sample.json`](lec-2026-in-sample.json) is the same script on 2026, committed
 with the registration; it reproduces ANALYSIS.md section 2's per-league tables exactly, and
@@ -34,8 +35,9 @@ For comparison, 2026 (where the hypothesis came from): comebacks 20.4% (33 of 16
 ## Reported, not part of the reading
 
 - **Ranks.** LEC's comeback rate is **2nd** of the 29 leagues with 60+ games with a 2k+ lead
-  (HC first, 18 of 84, 21.4%; a random order would put LEC first with chance 1 in 29). Its
-  slope is the **lowest** of the 15 leagues with 250+ games (chance 1 in 15). In 2026 it was
+  (HC first, 18 of 84, 21.4%; a random order would put LEC in the top two with chance 2 in
+  29, about 0.07). Its slope is the **lowest** of the 15 leagues with 250+ games (chance 1 in
+  15, about 0.07). In 2026 it was
   first on both, of 32 and 18.
 - **Across leagues, on 2025** (section 2's two tests): the same comeback rate in all 29
   leagues is rejected (χ² = 48.9 on 28 degrees of freedom, p = 0.0086; 2026: p = 0.028); one
@@ -45,9 +47,13 @@ For comparison, 2026 (where the hypothesis came from): comebacks 20.4% (33 of 16
 
 ## What this does and doesn't say
 
-- In 2025, as in 2026, the team behind by 2k at 15 won more often in LEC games than in the
+- In 2025, as in 2026, the team behind by 2k or more at 15 won more often in LEC games than in the
   rest of the file, and a gold lead at 15 went with a smaller change in the odds of winning.
   Two seasons, the second one tested after the prediction was written down.
+- The p-values compare LEC with a pooled mix of leagues that differ among themselves (2025's
+  comeback rates do, p = 0.0086), so they say LEC differed from that pool, which is weaker
+  than "LEC is unusual among leagues". For that, the ranks are the better guide: top two of 29
+  and last of 15, each about a 0.07 chance under a random order (not a registered test).
 - It doesn't say why (style, draft, format, the mix of teams, how evenly matched LEC teams
   are). It doesn't make LEC the extreme league: on comebacks it was second in 2025. And the
   slope half rests on a game-level test whose cluster interval reaches 0.
@@ -62,5 +68,8 @@ For comparison, 2026 (where the hypothesis came from): comebacks 20.4% (33 of 16
   had 536); and the Americas' top leagues are LTA N and LTA S in 2025 (LCS and CBLOL in 2026).
   Both tests compare LEC with whatever else the season holds, so this changes what "the
   others" are; it doesn't change the registered reading.
+- The prereg's power figure for H1 (0.90 at 2026's full effect) used the null's variance on
+  both sides; with LEC's own variance under that effect it is about 0.85 (found by a review;
+  the prereg is left as committed, and power isn't part of the reading).
 - LEC has fewer games with a 2k+ lead in 2025 (96 against 162 in 2026), in line with 2025's
   narrower leads overall (S18i).

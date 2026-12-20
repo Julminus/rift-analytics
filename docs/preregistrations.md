@@ -111,7 +111,8 @@ first GitHub Actions run and its first push event, GitHub's clock, UTC); the fir
 holding the results it registers, and when that was on GitHub. **Gap A** = results commit
 minus registration commit, both committer times on the PC's clock. **Gap B** = results commit
 (committer time, PC clock) minus the registration's time on GitHub (GitHub's clock); the PC's
-clock was behind, so the true gap B is probably about 80 s larger than shown. In every row the
+clock was behind, so the true gap B is probably about 80 s larger than shown (except S18n's,
+when it was ahead; see below). In every row the
 registration commit is an ancestor of the results commit on `main`, and each registration
 commit is the head of its own CI run, so none reached GitHub in the same push as its results.
 Reading: **shown** if both gaps are at least 300 s; **too close to call** if either is under

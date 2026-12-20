@@ -14,8 +14,8 @@ because a league plays a few hundred games a year and a few hundred games are no
 > - Every 1,000 gold at 15 multiplies a team's odds of winning by **1.75**: +1,520 makes an
 >   even game a 70% favourite, +3,940 a 90% one. Teams 2,000+ behind still won **12.2%**.
 > - No evidence that a lead is worth more in some leagues than in others (p = 0.27). The LEC's
->   comeback rate (**20.4%**) is the highest of 32 leagues, which was noticed before it was
->   tested (p = 0.028). On 2025, tested after the prediction was written down, LEC's
+>   comeback rate (**20.4%**) is the highest of 32 leagues (a test of one rate for all of them
+>   gives p = 0.028), which was noticed before it was tested. On 2025, tested after the prediction was written down, LEC's
 >   comebacks were higher again (**20.8%** against 11.7%) and its curve flatter: "replicates"
 >   as registered, the flatter curve shown by the game-level test only.
 > - Blue won **53.7%**. Probably most of that edge goes with the state of the game at 15; in
@@ -111,11 +111,13 @@ Both pass Holm at 0.05, so the registered reading is **replicates**. The registr
 fixed a qualifier: a team-pair cluster interval, because the same teams meet again and again.
 The comeback difference's (+0.014 to +0.183) stays above 0; the slope difference's (−0.314 to
 +0.025) reaches 0, so the flatter curve is shown by the game-level test, not by the cluster
-interval, and may rest on a few team pairs. Reported, not tested: LEC was 2nd of 29 leagues on
+interval, and may rest on a few team pairs. Both p-values compare LEC with a pooled mix of
+leagues that differ among themselves, so they show LEC differed from that pool, a weaker claim
+than "LEC is unusual among leagues". Reported, not tested: LEC was 2nd of 29 leagues on
 comebacks in 2025 (HC first) and the flattest of 15 on slope; one slope for all 15 big leagues
 is still not rejected (p = 0.17).
 
-**What a caster can say:** "LEC teams came back from 2k down about one game in five, in 2026
+**What a caster can say:** "LEC teams came back from 2k or more down about one game in five, in 2026
 and again in 2025, against about one in eight elsewhere" is true, and the second season was
 a test, not a look. (It says nothing about why.) "A lead is worth less in the LEC" points the
 same way in both seasons, but it is the weaker half: a test across the big leagues doesn't
