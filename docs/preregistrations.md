@@ -130,7 +130,7 @@ Reading: **shown** if both gaps are at least 300 s; **too close to call** if eit
 | S18i, re-run | `054056f` | as above | `862401e` 09:59:56 | 03:01:25 (49202398445) | 398 s | 307 s | shown |
 | S18k | `6e1bbc9` 2026-12-15 02:49:55 | 2026-12-14 19:51:25 (push; run 49377633655 at 19:51:26) | none | – | – | – | before 2027 |
 | S18k, registered version | `42bd219` 2026-12-15 03:08:15 | 2026-12-14 20:09:49 (push; run 49381375458 at 20:09:50) | none | – | – | – | before 2027 |
-| S18n | `596aea5` 2026-12-21 05:12:20 | 2026-12-20 22:12:26 (run 50686940212; no push event listed yet) | `38c4c68` 05:22:05 | 22:22:09 (50687991639) | 585 s | 579 s | shown |
+| S18n | `596aea5` 2026-12-21 05:12:20 | 2026-12-20 22:12:24 (push; run 50686940212 at 22:12:26) | `38c4c68` 05:22:05 | 22:22:07 (push; run 50687991639 at 22:22:09) | 585 s | 581 s | shown |
 
 **Where the order can't be shown from timestamps.**
 
@@ -146,9 +146,12 @@ Reading: **shown** if both gaps are at least 300 s; **too close to call** if eit
   it is the second run of the same registered method; the first run's results were seen
   before it.
 - **S18n**: the PC's clock was about 14 to 20 s *ahead* of GitHub's that night (measured
-  against api.github.com), so its true gap B is about 560 s, still over 300 s. The run itself
-  started at 22:21:41 UTC by the PC's clock, after the registration's CI run had finished
-  green.
+  against api.github.com), so its true gap B is about 565 s, still over 300 s. Its push times
+  are from the repository activity API (`repos/.../activity`), because the events API had
+  not listed those pushes hours later. The run itself started at 22:21:41 UTC by the PC's
+  clock, after the registration's CI run had finished green; the output holds no timestamp,
+  so that start time is the session's own record (the run takes about 20 s, consistent with
+  the results commit at 22:22:05).
 - **S18h-2 and S18k** are the strongest: the 2025 run came about 7 hours after its final
   registration was on GitHub, and S18k was on GitHub (the four registration versions' CI runs all green) before any
   2027 game had been played. S18h-2 rests on one claim git can't check: that the 2025 file
