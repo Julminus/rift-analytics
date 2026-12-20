@@ -24,7 +24,7 @@ ANALYSIS.md and this README ([How this was built](#how-this-was-built)).
 | What a gold lead is worth (an association, not the effect of a play) | every 1,000 gold multiplies the odds of winning by **1.75**; +1,520 gold turns a coin flip into a 70% favourite | [2026 season](#what-the-2026-season-says) |
 | API under load, 4 workers, one 60 s run | 100 Locust users, each waiting 0.5 to 1.5 s between requests: **95.8 req/s**, about what that think time allows, p95 140 ms, 0 failures in 5,722 requests | [Results](#results) |
 
-235 tests, all on synthetic data, the database ones against a real Postgres 17 (no SQLite
+239 tests, all on synthetic data, the database ones against a real Postgres 17 (no SQLite
 stand-in), with 99% branch coverage ([Results](#results)).
 
 ## Results
@@ -44,7 +44,7 @@ come from Oracle's Elixir's 2026 file (downloaded 11 December 2026); the synthet
 | **Real:** the 2026 model on the season before its own (2025, 9,224 games), by a test written down before the data arrived | **Not shown to break**: no drift alarm on the season or on any of its 10 full months; log loss 0.516 / ROC AUC 0.820, within noise of 2026's held-out 0.503 / 0.830; post hoc, its probabilities look slightly too cautious ([`drift-2025/`](docs/results/drift-2025/README.md)) |
 | **Real:** load test, API in Docker (4 workers), 100 Locust users, 60 s | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests ([`locust-s18-real-100users-4workers_stats.csv`](docs/results/locust-s18-real-100users-4workers_stats.csv)); the slowest query is a patch's champion meta, p50 98 ms |
 | **Real:** do LEC games swing more? Noticed in 2026, then tested on 2025 (9,224 games) by a test written down first | **Replicates**, as registered: the team 2k down at 15 won **20.8%** of LEC games with a 2k+ lead (20 of 96) against 11.7% elsewhere (p = 0.0085); LEC's gold-lead slope 0.463 against 0.629 (p = 0.0073), but its team-pair cluster interval reaches 0 ([`lec-s18n/`](docs/results/lec-s18n/README.md)) |
-| Tests | 235, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
+| Tests | 239, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
 
 All 8 pre-registered tests on one page (the 2027 one not yet run), missed expectations included, with the commits that show which registrations provably came first: [`docs/preregistrations.md`](docs/preregistrations.md).
 
