@@ -35,10 +35,10 @@ For comparison, 2026 (where the hypothesis came from): comebacks 20.4% (33 of 16
 ## Reported, not part of the reading
 
 - **Ranks.** LEC's comeback rate is **2nd** of the 29 leagues with 60+ games with a 2k+ lead
-  (HC first, 18 of 84, 21.4%; a random order would put LEC in the top two with chance 2 in
-  29, about 0.07). Its slope is the **lowest** of the 15 leagues with 250+ games (chance 1 in
-  15, about 0.07). In 2026 it was
-  first on both, of 32 and 18.
+  (HC first, 18 of 84, 21.4%; the registered figure, the chance of ranking first under a
+  random order, is 1 in 29; post hoc, the chance of the top two is 2 in 29, about 0.07). Its
+  slope is the **lowest** of the 15 leagues with 250+ games (chance 1 in 15, about 0.07). In
+  2026 it was first on both, of 32 and 18.
 - **Across leagues, on 2025** (section 2's two tests): the same comeback rate in all 29
   leagues is rejected (χ² = 48.9 on 28 degrees of freedom, p = 0.0086; 2026: p = 0.028); one
   slope for all 15 leagues with 250+ games is not (likelihood ratio χ² = 18.9 on 14, p = 0.17;
@@ -53,7 +53,8 @@ For comparison, 2026 (where the hypothesis came from): comebacks 20.4% (33 of 16
 - The p-values compare LEC with a pooled mix of leagues that differ among themselves (2025's
   comeback rates do, p = 0.0086), so they say LEC differed from that pool, which is weaker
   than "LEC is unusual among leagues". For that, the ranks are the better guide: top two of 29
-  and last of 15, each about a 0.07 chance under a random order (not a registered test).
+  and last of 15, each about a 0.07 chance under a random order (not a registered test; "top
+  two" was framed after LEC came second).
 - It doesn't say why (style, draft, format, the mix of teams, how evenly matched LEC teams
   are). It doesn't make LEC the extreme league: on comebacks it was second in 2025. And the
   slope half rests on a game-level test whose cluster interval reaches 0.

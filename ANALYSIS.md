@@ -15,8 +15,8 @@ because a league plays a few hundred games a year and a few hundred games are no
 >   even game a 70% favourite, +3,940 a 90% one. Teams 2,000+ behind still won **12.2%**.
 > - No evidence that a lead is worth more in some leagues than in others (p = 0.27). The LEC's
 >   comeback rate (**20.4%**) is the highest of 32 leagues (a test of one rate for all of them
->   gives p = 0.028), which was noticed before it was tested. On 2025, tested after the prediction was written down, LEC's
->   comebacks were higher again (**20.8%** against 11.7%) and its curve flatter: "replicates"
+>   gives p = 0.028), which was noticed before it was tested. On 2025, tested after the
+>   prediction was written down, LEC's comebacks were higher again (**20.8%** against 11.7%) and its curve flatter: "replicates"
 >   as registered, the flatter curve shown by the game-level test only.
 > - Blue won **53.7%**. Probably most of that edge goes with the state of the game at 15; in
 >   the model, about 30% of it (8–44%) is left once that state is accounted for.
@@ -112,8 +112,8 @@ fixed a qualifier: a team-pair cluster interval, because the same teams meet aga
 The comeback difference's (+0.014 to +0.183) stays above 0; the slope difference's (−0.314 to
 +0.025) reaches 0, so the flatter curve is shown by the game-level test, not by the cluster
 interval, and may rest on a few team pairs. Both p-values compare LEC with a pooled mix of
-leagues that differ among themselves, so they show LEC differed from that pool, a weaker claim
-than "LEC is unusual among leagues". Reported, not tested: LEC was 2nd of 29 leagues on
+leagues (whose comeback rates differ among themselves, p = 0.0086 on 2025), so they show LEC
+differed from that pool, a weaker claim than "LEC is unusual among leagues". Reported, not tested: LEC was 2nd of 29 leagues on
 comebacks in 2025 (HC first) and the flattest of 15 on slope; one slope for all 15 big leagues
 is still not rejected (p = 0.17).
 

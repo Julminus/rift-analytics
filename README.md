@@ -651,8 +651,7 @@ checked against the results files, not against the games.
    flattest gold-lead curve, and the most comebacks from 2k down among the 32 leagues with 60+
    such games), noticed in the same data. On 2025 it was registered first and then run
    ([`docs/prereg-s18n-lec-2025.md`](docs/prereg-s18n-lec-2025.md)): **replicates**, the
-   the comeback half's team-pair cluster interval (narrowly) above 0, the slope half's
-   reaching 0
+   comeback half's team-pair cluster interval (narrowly) above 0, the slope half's reaching 0
    ([`docs/results/lec-s18n/`](docs/results/lec-s18n/README.md)). Left: the same test on
    2027 (no 2027 game seen yet, so a prediction can still be made blind), with an interval
    that allows for teams rather than team pairs; and the "why", which nothing here tests
