@@ -1,0 +1,681 @@
+{
+ "input": {
+  "file": "2025_LoL_esports_match_data_from_OraclesElixir.csv",
+  "sha256": "882245414e94e13a9c70f14ed1047a36bffe2279f29526bffe884130d4aaf592"
+ },
+ "games": 9224,
+ "leagues": 44,
+ "min_comeback_games": 60,
+ "min_league_games": 250,
+ "h1_comebacks": {
+  "league_games": 96,
+  "league_comebacks": 20,
+  "league_rate": 0.2083,
+  "others_games": 3493,
+  "others_comebacks": 410,
+  "others_rate": 0.1174,
+  "difference": 0.091,
+  "p_predicted": 0.0084991500849915,
+  "p_opposite": 0.9955004499550045,
+  "permutations": 10000,
+  "seed": 18,
+  "cluster_ci95": [
+   0.0138,
+   0.1834
+  ],
+  "cluster_draws": 2000,
+  "cluster_seed": 20
+ },
+ "h2_slope": {
+  "league_games": 308,
+  "league_slope": 0.4627,
+  "league_slope_se": 0.073,
+  "others_games": 8916,
+  "others_slope": 0.6288,
+  "others_slope_se": 0.0148,
+  "difference": -0.1661,
+  "p_predicted": 0.0072992700729927005,
+  "p_opposite": 0.9928007199280072,
+  "permutations": 10000,
+  "seed": 19,
+  "cluster_ci95": [
+   -0.314,
+   0.0254
+  ],
+  "cluster_draws": 2000,
+  "cluster_seed": 21
+ },
+ "supported_holm": {
+  "h1": true,
+  "h2": true
+ },
+ "contradicted": {
+  "h1": false,
+  "h2": false
+ },
+ "cluster_interval_agrees": {
+  "h1": true,
+  "h2": false
+ },
+ "reading": "replicates",
+ "descriptive": {
+  "comeback_rank": {
+   "eligible_leagues": 29,
+   "rank": 2,
+   "chance_of_rank_1": 0.0345
+  },
+  "slope_rank": {
+   "eligible_leagues": 15,
+   "rank": 1,
+   "chance_of_rank_1": 0.0667
+  },
+  "comebacks": {
+   "threshold_gold": 2000,
+   "all": {
+    "games": 3589,
+    "wins": 430,
+    "rate": 0.1198,
+    "ci95": [
+     0.1096,
+     0.1308
+    ]
+   },
+   "median_minutes_comeback": 34.8,
+   "median_minutes_leader_won": 28.5,
+   "min_games": 60,
+   "leagues": [
+    {
+     "games": 84,
+     "wins": 18,
+     "rate": 0.2143,
+     "ci95": [
+      0.1401,
+      0.3135
+     ],
+     "league": "HC"
+    },
+    {
+     "games": 96,
+     "wins": 20,
+     "rate": 0.2083,
+     "ci95": [
+      0.1391,
+      0.3
+     ],
+     "league": "LEC"
+    },
+    {
+     "games": 87,
+     "wins": 17,
+     "rate": 0.1954,
+     "ci95": [
+      0.1257,
+      0.2908
+     ],
+     "league": "LFL2"
+    },
+    {
+     "games": 65,
+     "wins": 11,
+     "rate": 0.1692,
+     "ci95": [
+      0.0972,
+      0.2782
+     ],
+     "league": "VCS"
+    },
+    {
+     "games": 107,
+     "wins": 17,
+     "rate": 0.1589,
+     "ci95": [
+      0.1016,
+      0.2398
+     ],
+     "league": "LVP SL"
+    },
+    {
+     "games": 101,
+     "wins": 16,
+     "rate": 0.1584,
+     "ci95": [
+      0.0999,
+      0.2419
+     ],
+     "league": "ROL"
+    },
+    {
+     "games": 173,
+     "wins": 27,
+     "rate": 0.1561,
+     "ci95": [
+      0.1095,
+      0.2175
+     ],
+     "league": "EM"
+    },
+    {
+     "games": 157,
+     "wins": 23,
+     "rate": 0.1465,
+     "ci95": [
+      0.0996,
+      0.2102
+     ],
+     "league": "LCKC"
+    },
+    {
+     "games": 83,
+     "wins": 12,
+     "rate": 0.1446,
+     "ci95": [
+      0.0847,
+      0.2359
+     ],
+     "league": "RL"
+    },
+    {
+     "games": 120,
+     "wins": 17,
+     "rate": 0.1417,
+     "ci95": [
+      0.0904,
+      0.2152
+     ],
+     "league": "PRM"
+    },
+    {
+     "games": 101,
+     "wins": 14,
+     "rate": 0.1386,
+     "ci95": [
+      0.0844,
+      0.2193
+     ],
+     "league": "LCP"
+    },
+    {
+     "games": 240,
+     "wins": 33,
+     "rate": 0.1375,
+     "ci95": [
+      0.0996,
+      0.1868
+     ],
+     "league": "LAS"
+    },
+    {
+     "games": 69,
+     "wins": 9,
+     "rate": 0.1304,
+     "ci95": [
+      0.0702,
+      0.2297
+     ],
+     "league": "LRN"
+    },
+    {
+     "games": 86,
+     "wins": 11,
+     "rate": 0.1279,
+     "ci95": [
+      0.0729,
+      0.2147
+     ],
+     "league": "CD"
+    },
+    {
+     "games": 65,
+     "wins": 8,
+     "rate": 0.1231,
+     "ci95": [
+      0.0637,
+      0.2245
+     ],
+     "league": "NEXO"
+    },
+    {
+     "games": 84,
+     "wins": 10,
+     "rate": 0.119,
+     "ci95": [
+      0.066,
+      0.2054
+     ],
+     "league": "LFL"
+    },
+    {
+     "games": 88,
+     "wins": 10,
+     "rate": 0.1136,
+     "ci95": [
+      0.0629,
+      0.1967
+     ],
+     "league": "TCL"
+    },
+    {
+     "games": 69,
+     "wins": 7,
+     "rate": 0.1014,
+     "ci95": [
+      0.05,
+      0.1949
+     ],
+     "league": "LTA S"
+    },
+    {
+     "games": 171,
+     "wins": 17,
+     "rate": 0.0994,
+     "ci95": [
+      0.063,
+      0.1534
+     ],
+     "league": "LCK"
+    },
+    {
+     "games": 98,
+     "wins": 9,
+     "rate": 0.0918,
+     "ci95": [
+      0.0491,
+      0.1654
+     ],
+     "league": "HLL"
+    },
+    {
+     "games": 100,
+     "wins": 9,
+     "rate": 0.09,
+     "ci95": [
+      0.0481,
+      0.1623
+     ],
+     "league": "NACL"
+    },
+    {
+     "games": 84,
+     "wins": 7,
+     "rate": 0.0833,
+     "ci95": [
+      0.041,
+      0.1622
+     ],
+     "league": "LPLOL"
+    },
+    {
+     "games": 97,
+     "wins": 8,
+     "rate": 0.0825,
+     "ci95": [
+      0.0424,
+      0.1544
+     ],
+     "league": "EBL"
+    },
+    {
+     "games": 213,
+     "wins": 17,
+     "rate": 0.0798,
+     "ci95": [
+      0.0504,
+      0.1241
+     ],
+     "league": "LJL"
+    },
+    {
+     "games": 77,
+     "wins": 6,
+     "rate": 0.0779,
+     "ci95": [
+      0.0362,
+      0.1598
+     ],
+     "league": "AM"
+    },
+    {
+     "games": 123,
+     "wins": 9,
+     "rate": 0.0732,
+     "ci95": [
+      0.039,
+      0.1332
+     ],
+     "league": "AL"
+    },
+    {
+     "games": 101,
+     "wins": 7,
+     "rate": 0.0693,
+     "ci95": [
+      0.034,
+      0.1362
+     ],
+     "league": "NLC"
+    },
+    {
+     "games": 148,
+     "wins": 10,
+     "rate": 0.0676,
+     "ci95": [
+      0.0371,
+      0.1199
+     ],
+     "league": "PCS"
+    },
+    {
+     "games": 90,
+     "wins": 6,
+     "rate": 0.0667,
+     "ci95": [
+      0.0309,
+      0.1379
+     ],
+     "league": "HM"
+    }
+   ],
+   "same_rate_across_leagues": {
+    "chi2": 48.9,
+    "df": 28,
+    "p": 0.00856
+   }
+  },
+  "by_league": {
+   "min_games": 250,
+   "leagues": [
+    {
+     "league": "PCS",
+     "games": 302,
+     "log_odds_per_1000": 0.7769,
+     "ci95": [
+      0.5993,
+      0.9545
+     ],
+     "win_prob_plus_2k": 0.8255,
+     "leader_2k_plus": {
+      "games": 148,
+      "wins": 138,
+      "rate": 0.9324,
+      "ci95": [
+       0.8801,
+       0.9629
+      ]
+     }
+    },
+    {
+     "league": "LCK",
+     "games": 555,
+     "log_odds_per_1000": 0.7294,
+     "ci95": [
+      0.5926,
+      0.8661
+     ],
+     "win_prob_plus_2k": 0.8113,
+     "leader_2k_plus": {
+      "games": 171,
+      "wins": 154,
+      "rate": 0.9006,
+      "ci95": [
+       0.8466,
+       0.937
+      ]
+     }
+    },
+    {
+     "league": "AL",
+     "games": 293,
+     "log_odds_per_1000": 0.7221,
+     "ci95": [
+      0.5467,
+      0.8976
+     ],
+     "win_prob_plus_2k": 0.8091,
+     "leader_2k_plus": {
+      "games": 123,
+      "wins": 114,
+      "rate": 0.9268,
+      "ci95": [
+       0.8668,
+       0.961
+      ]
+     }
+    },
+    {
+     "league": "LJL",
+     "games": 374,
+     "log_odds_per_1000": 0.7129,
+     "ci95": [
+      0.5677,
+      0.8581
+     ],
+     "win_prob_plus_2k": 0.8062,
+     "leader_2k_plus": {
+      "games": 213,
+      "wins": 196,
+      "rate": 0.9202,
+      "ci95": [
+       0.8759,
+       0.9496
+      ]
+     }
+    },
+    {
+     "league": "NACL",
+     "games": 275,
+     "log_odds_per_1000": 0.6815,
+     "ci95": [
+      0.5031,
+      0.86
+     ],
+     "win_prob_plus_2k": 0.7963,
+     "leader_2k_plus": {
+      "games": 100,
+      "wins": 91,
+      "rate": 0.91,
+      "ci95": [
+       0.8377,
+       0.9519
+      ]
+     }
+    },
+    {
+     "league": "LCP",
+     "games": 291,
+     "log_odds_per_1000": 0.6571,
+     "ci95": [
+      0.4869,
+      0.8272
+     ],
+     "win_prob_plus_2k": 0.7882,
+     "leader_2k_plus": {
+      "games": 101,
+      "wins": 87,
+      "rate": 0.8614,
+      "ci95": [
+       0.7807,
+       0.9156
+      ]
+     }
+    },
+    {
+     "league": "NLC",
+     "games": 250,
+     "log_odds_per_1000": 0.6539,
+     "ci95": [
+      0.4748,
+      0.833
+     ],
+     "win_prob_plus_2k": 0.7872,
+     "leader_2k_plus": {
+      "games": 101,
+      "wins": 94,
+      "rate": 0.9307,
+      "ci95": [
+       0.8638,
+       0.966
+      ]
+     }
+    },
+    {
+     "league": "LCKC",
+     "games": 542,
+     "log_odds_per_1000": 0.6514,
+     "ci95": [
+      0.5199,
+      0.783
+     ],
+     "win_prob_plus_2k": 0.7863,
+     "leader_2k_plus": {
+      "games": 157,
+      "wins": 134,
+      "rate": 0.8535,
+      "ci95": [
+       0.7898,
+       0.9004
+      ]
+     }
+    },
+    {
+     "league": "PRM",
+     "games": 301,
+     "log_odds_per_1000": 0.6367,
+     "ci95": [
+      0.4771,
+      0.7962
+     ],
+     "win_prob_plus_2k": 0.7813,
+     "leader_2k_plus": {
+      "games": 120,
+      "wins": 103,
+      "rate": 0.8583,
+      "ci95": [
+       0.7848,
+       0.9096
+      ]
+     }
+    },
+    {
+     "league": "CD",
+     "games": 301,
+     "log_odds_per_1000": 0.6028,
+     "ci95": [
+      0.4356,
+      0.77
+     ],
+     "win_prob_plus_2k": 0.7695,
+     "leader_2k_plus": {
+      "games": 86,
+      "wins": 75,
+      "rate": 0.8721,
+      "ci95": [
+       0.7853,
+       0.9271
+      ]
+     }
+    },
+    {
+     "league": "LAS",
+     "games": 487,
+     "log_odds_per_1000": 0.5832,
+     "ci95": [
+      0.4736,
+      0.6928
+     ],
+     "win_prob_plus_2k": 0.7625,
+     "leader_2k_plus": {
+      "games": 240,
+      "wins": 207,
+      "rate": 0.8625,
+      "ci95": [
+       0.8132,
+       0.9004
+      ]
+     }
+    },
+    {
+     "league": "LFL",
+     "games": 318,
+     "log_odds_per_1000": 0.5817,
+     "ci95": [
+      0.4207,
+      0.7426
+     ],
+     "win_prob_plus_2k": 0.7619,
+     "leader_2k_plus": {
+      "games": 84,
+      "wins": 74,
+      "rate": 0.881,
+      "ci95": [
+       0.7946,
+       0.934
+      ]
+     }
+    },
+    {
+     "league": "EM",
+     "games": 439,
+     "log_odds_per_1000": 0.541,
+     "ci95": [
+      0.4228,
+      0.6593
+     ],
+     "win_prob_plus_2k": 0.7469,
+     "leader_2k_plus": {
+      "games": 173,
+      "wins": 146,
+      "rate": 0.8439,
+      "ci95": [
+       0.7825,
+       0.8905
+      ]
+     }
+    },
+    {
+     "league": "LVP SL",
+     "games": 264,
+     "log_odds_per_1000": 0.5014,
+     "ci95": [
+      0.3565,
+      0.6464
+     ],
+     "win_prob_plus_2k": 0.7316,
+     "leader_2k_plus": {
+      "games": 107,
+      "wins": 90,
+      "rate": 0.8411,
+      "ci95": [
+       0.7602,
+       0.8984
+      ]
+     }
+    },
+    {
+     "league": "LEC",
+     "games": 308,
+     "log_odds_per_1000": 0.4627,
+     "ci95": [
+      0.3195,
+      0.6059
+     ],
+     "win_prob_plus_2k": 0.7161,
+     "leader_2k_plus": {
+      "games": 96,
+      "wins": 76,
+      "rate": 0.7917,
+      "ci95": [
+       0.7,
+       0.8609
+      ]
+     }
+    }
+   ],
+   "games": 5300,
+   "same_slope_test": {
+    "lr_chi2": 18.87,
+    "df": 14,
+    "p": 0.17
+   }
+  }
+ }
+}
