@@ -5,9 +5,9 @@ League of Legends pro-match analytics on the 2026 season ([Oracle's Elixir](http
 SQL analyses with an exploration notebook, a 15-minute win-probability model tracked in
 MLflow, and a GraphQL API over all of it (FastAPI and Ariadne), all of which runs with one
 `make stack` in Docker and was load-tested with Locust. [`ANALYSIS.md`](ANALYSIS.md) asks
-what a 15-minute gold lead is worth, league by league (a test across the 18 leagues with at
-least 250 games doesn't show it differs, p = 0.27; LEC's higher comeback rate, noticed in
-2026, held on 2025 in a test written down first). Claude Code wrote the code, the tests,
+what a 15-minute gold lead is worth, league by league: no evidence a lead's value differs across the
+18 leagues with at least 250 games (p = 0.27), but LEC's higher comeback rate, noticed in 2026,
+held on 2025 in a pre-registered test. Claude Code wrote the code, the tests,
 ANALYSIS.md and this README ([How this was built](#how-this-was-built)).
 
 [![CI](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Julminus/rift-analytics/actions/workflows/ci.yml)
@@ -76,8 +76,8 @@ its gold-lead curve).
 - **A 15-minute gold lead:** every 1,000 gold multiplies the odds of winning by 1.75;
   +1,520 gold makes a 70% favourite and +3,940 a 90% one. Teams 2,000+ behind won 12.2% of the
   time, in games 6.5 minutes longer.
-- **"A lead means less in this league":** not shown across leagues: one value for all 18
-  big leagues isn't rejected (p = 0.27). The LEC looked loosest, so that was tested on 2025
+- **"A lead means less in this league":** not shown across leagues: no evidence it differs
+  between the 18 big leagues (p = 0.27). The LEC looked loosest, so that was tested on 2025
   after the prediction was written down: LEC's comeback rate from 2k down was higher again
   (20.8% against 11.7%) and its curve flatter, "replicates" as registered, though the flatter
   curve isn't shown once repeat meetings of the same teams are allowed for
