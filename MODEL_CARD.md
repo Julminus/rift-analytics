@@ -119,7 +119,8 @@ from a logistic function of the gold lead, so the baseline is the true model's s
 
 ## Limitations
 
-- **One year.** Trained and tested within 2026; how it holds on another year is untested.
+- **One year.** Trained and tested within 2026. It was also checked on 2025, the season before
+  ("Patch drift" below); how it holds on a later year is untested.
 - **Only four features.** Oracle's Elixir files since 2024 stop at 15 minutes and carry gold,
   XP, CS, kills, assists and deaths at 10 and 15, but not towers, dragons, heralds or void
   grubs *at* 15; their columns are end-of-game totals, and using them would leak the result.

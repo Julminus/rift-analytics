@@ -38,7 +38,7 @@ file (downloaded 11 December 2026) unless a row says otherwise.
 | Load: the 2026 file, 9,966 games, 119,592 CSV rows, 80 MB | loaded in **8.65 s** (one run, from the host); 0 games and 0 rows dropped, every game with 10 players; 167 games are "partial" (no timeline) and 13 more have empty 15-minute values |
 | The win-probability model on the 2,312 games of the newest patches (16.16 to 16.23), never seen in training | logistic regression **log loss 0.503, Brier 0.168, ROC AUC 0.830**, against 0.690 / 0.249 / 0.5 for always predicting the base rate; LightGBM 0.508 / 0.170 / 0.826 ([`model-s18.json`](docs/results/model-s18.json)) |
 | The same with each team's Elo rating before the game, on the 2,085 of those games where both teams had played 10+ games | **log loss 0.4964, Brier 0.1659, ROC AUC 0.8352**, against 0.5095 / 0.1711 / 0.8244 without Elo on the same games ([`model-s18.json`](docs/results/model-s18.json), `team_strength`) |
-| The 2026 model on the season before its own (2025, 9,224 games), by a test written down before the data arrived | **Not shown to break**: no drift alarm on the season or on any of its 10 full months; log loss 0.516 / ROC AUC 0.820, within noise of 2026's held-out 0.503 / 0.830; a registered follow-up found it under-confident there ([Watching for drift](#watching-for-drift)) |
+| The 2026 model on the season before its own (2025, 9,224 games), by a test written down before the data arrived | **Not shown to break**: no drift alarm on the season or on any of its 10 full months; log loss 0.516 / ROC AUC 0.820, within noise of 2026's held-out 0.503 / 0.830; a follow-up reads it as under-confident there, by a rule committed minutes before its result ([too close for timestamps to prove the order](docs/preregistrations.md#how-the-order-was-checked); [Watching for drift](#watching-for-drift)) |
 | Do LEC games swing more? Noticed in 2026, then tested on 2025 (9,224 games) by a test written down first | **Replicates**, as registered: the team 2k down at 15 won **20.8%** of LEC games with a 2k+ lead (20 of 96) against 11.7% elsewhere (p = 0.0085); LEC's gold-lead slope 0.463 against 0.629 (p = 0.0073), but its team-pair cluster interval reaches 0 ([`lec-s18n/`](docs/results/lec-s18n/README.md)) |
 | Load test, API in Docker (4 workers), 100 Locust users, 60 s, one run | **95.8 req/s, p50 33 ms, p95 140 ms**, 0 failures in 5,722 requests; each user waits 0.5 to 1.5 s between requests, so the rate is about what that think time allows ([the load test](docs/docker-stack.md)) |
 | Tests | 239, against a real Postgres 17 (no SQLite stand-in), 99% branch coverage |
@@ -98,8 +98,8 @@ run fails its 90% coverage floor, while `uv run pytest` runs the rest without th
 `docker compose run --rm cli migrate`, then `docker compose run --rm cli load
 /data/raw/<file>.csv` (in Git Bash, prefix it with `MSYS_NO_PATHCONV=1`).
 
-**The whole stack**, with Docker only: Postgres, the MLflow server (:5000), a synthetic file
-loaded, the model trained and the API (:8000), then 60 s of Locust with 100 users.
+**The whole stack**, with only Docker and `make`: Postgres, the MLflow server (:5000), a
+synthetic file loaded, the model trained and the API (:8000), then 60 s of Locust with 100 users.
 
 ```bash
 mkdir -p data/raw loadtest/out   # on Linux, so these folders are yours, not root's
@@ -161,16 +161,18 @@ alert rule committed before it ran on anything real.
 
 - **The first rule (v1, the default) missed two of its own targets.** On 2026's held-out games it
   raised no alert on any of the 9 windows with 100+ games. On random 300-game batches of them it
-  alerted 7.0% of the time (at most 5% expected), and caught gold differences inflated by 50% in
-  75.5% (at least 80% expected).
+  alerted 7.0% of the time (at most 5% expected), and caught gold differences inflated by 50% on
+  purpose in 75.5% (at least 80% expected).
 - **The second (`--rule v2`) judges only batches of 400+ games.** It was chosen on 2026 by a
-  pre-registered 16-rule grid, before any 2025 game was on this machine. On the search / held-out
-  patches: false alarms 2.5% / 1.0%, gold ×1.5 caught 85.5% / 97.0%, both targets met,
-  the catch rate with no room to spare on the search patches. The held-out patches weren't fresh:
-  v1's check had judged most of them.
-- **On 2025: not shown to break.** A follow-up, registered before it ran, found the model
-  under-confident there: calibration slope 1.18 (1.12 to 1.23). Post hoc, that is consistent with
-  2025's smaller 15-minute leads, for reasons this can't identify.
+  pre-registered 16-rule grid, before any 2025 game was on this machine. On 200 random 400-game
+  batches of the search / held-out patches: false alarms 2.5% / 1.0%, gold ×1.5 caught
+  85.5% / 97.0%, both targets met, the catch rate with no room to spare on the search patches. The
+  held-out patches weren't fresh: v1's check had judged most of them.
+- **On 2025: not shown to break.** That run's log loss hinted at under-confidence, so a follow-up
+  measured it: calibration slope 1.18 (1.12 to 1.23), under-confident by the rule committed before
+  it. That order rests on the session's word: the two commits are under 3 minutes apart
+  ([how the order was checked](docs/preregistrations.md#how-the-order-was-checked)). Post hoc, the
+  slope is consistent with 2025's smaller 15-minute leads; why they were smaller, this can't identify.
 - **2027 is the forward test**, registered before any 2027 game exists
   ([`prereg-s18k-2027.md`](docs/prereg-s18k-2027.md)) and not yet run. Until it is, the drift
   command isn't run on 2027 games.
@@ -203,7 +205,8 @@ made-up games generated by `rift-analytics fixture --games 24`.
 The reasons and costs of each are in [the full page](docs/design-decisions.md).
 
 - **Delete and reinsert per game, not an upsert.** Re-running a file gives the same rows, and rows
-  the source dropped go. The cost is rewriting a file's games on every run (8.80 s for 10,000).
+  the source dropped go. The cost is rewriting a file's games on every run (8.80 s for
+  10,000 synthetic games).
 - **Names come from the latest game,** so loading 2025 after 2026 doesn't rename a team back. The old
   name isn't kept.
 - **A row without a source id is keyed by its name,** which keeps partial games. A player who later

@@ -117,7 +117,8 @@ interval below 0. Negative excess is a calibration error, not "better than expec
 consistent with under-confidence (probabilities too close to 50%), and B, which is
 one-sided, doesn't watch for it. A shift in the base rate is ruled out (calibration-in-the-large
 about 0). A follow-up registered before it ran (S18i,
-[`docs/results/calibration-s18i.md`](results/calibration-s18i.md)) measured the
+[`docs/results/calibration-s18i.md`](results/calibration-s18i.md); the commits are
+[too close for timestamps to show that order](preregistrations.md#how-the-order-was-checked)) measured the
 calibration slope: 1.18 (1.12 to 1.23) on 2025 against 0.96 (0.88 to 1.05) on 2026's held-out
 games. By its registered rule the model is under-confident on 2025, and on rated games the
 gap between seasons (0.18) persists after a pre-game Elo term (0.16, interval above 0), so the
