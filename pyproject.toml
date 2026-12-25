@@ -24,8 +24,8 @@ dependencies = [
     "sqlalchemy>=2.0.36",
 ]
 
-# The model (S15): training, its tracking and the saved model. An extra, so the loader's
-# image doesn't carry scikit-learn and LightGBM.
+# The model (S15): training, its tracking and the saved model. An extra, so an install
+# that only loads and queries doesn't need scikit-learn and LightGBM (the Docker image has them).
 [project.optional-dependencies]
 model = [
     "joblib>=1.4",
