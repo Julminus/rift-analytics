@@ -42,8 +42,12 @@ The league and team ids above are from the 2026 file, and patch 14.10 from the s
   and page size can return (100 for the aggregates, `championMeta` and `patches`); the
   query that would take a request past 20,000 rows is refused with "query too large" and
   doesn't run, though parts that ran before it may still return data. That bounds deep
-  nesting and aliases, which GraphQL otherwise allows; `teams(first: 100) { games(first:
-  100) }` (10,201 rows) fits.
+  nesting and aliased lists, which GraphQL otherwise allows; `teams(first: 100) { games(first:
+  100) }` (10,201 rows) fits. It doesn't bound aliases of the cheapest fields: each
+  `team(id:)` or `player(id:)` costs 1 row but is a statement of its own, and
+  `predictWinProbability` costs no rows (2,000 aliases in one 216 KB request took 3.2 s, during
+  which that worker answered nothing else). Put a request-size or rate limit in front before
+  exposing the API publicly.
 - **Errors don't leak.** Errors from the API's own checks (a bad cursor, no model, a query
   too large) reach the client as written; a database error is logged and reported as
   "internal error", without its SQL, parameters or connection details. `/health` answers

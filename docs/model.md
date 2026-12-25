@@ -33,7 +33,7 @@ On the synthetic file (`fixture --games 2000 --seed 14`; 534 test games), logist
 0.1554 and ROC AUC 0.8562, against 0.6946 for always predicting the base rate; LightGBM
 scores 0.4961, 0.1616 and 0.8453 ([`docs/results/model-s15.json`](results/model-s15.json)).
 That logistic regression wins says only that the generator is logistic in the gold lead.
-The model needs the [model] extra (`uv sync` installs it with the dev tools); the loader's
-Docker image doesn't carry it.
+The model needs the [model] extra (`uv sync` installs it with the dev tools); the Docker image,
+one for the CLI and the API, carries it.
 
 How the trained model is checked on later games: [watching for drift](watching-for-drift.md).
