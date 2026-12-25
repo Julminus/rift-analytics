@@ -1,6 +1,6 @@
 # Measured results
 
-Every number in the main README's Results table comes from a file here or from a command
+Every number in the main README's Results table and in [`../measurements.md`](../measurements.md) comes from a file here or from a command
 below. All runs were on one Windows 11 PC, with Postgres 17.7 in Docker Desktop. The
 pre-registered tests among them, with their verdicts and how their order was checked, are
 listed in [`../preregistrations.md`](../preregistrations.md).
@@ -42,7 +42,7 @@ Oracle's Elixir updates it every six hours, so a later download won't match byte
   team-strength model: every earlier field is unchanged except `mlflow_run_ids`, and
   `team_strength` is new (logistic regression with and without the Elo difference on the
   2,085 rated test games).
-- `predict-s18-teams.json`: the README's `withTeams` example (T1 on blue against Gen.G,
+- `predict-s18-teams.json`: the `withTeams` example in [`../graphql-api.md`](../graphql-api.md) (T1 on blue against Gen.G,
   every 15-minute difference even) and the same question without teams, sent once through
   the API's test client on that database with the model `train` saved on 2026-12-12.
   Re-sent on 2026-12-13 with the two teams' `elo` added, after `train` (the same command,
