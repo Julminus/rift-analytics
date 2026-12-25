@@ -75,6 +75,8 @@ its gold-lead curve).
 Needs [uv](https://docs.astral.sh/uv/) and Docker.
 
 ```bash
+git clone https://github.com/Julminus/rift-analytics
+cd rift-analytics
 uv sync
 docker compose up -d --wait postgres     # Postgres 17 on 127.0.0.1:5433
 uv run rift-analytics migrate            # create the star schema
