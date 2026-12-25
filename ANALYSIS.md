@@ -6,7 +6,7 @@ subsets, each stated where it's used). Every number below comes from, or is comp
 (written by [`scripts/analysis_s18.py`](scripts/analysis_s18.py)) or, for the model, from
 [`docs/results/model-s18.json`](docs/results/model-s18.json), except the whole file's figures in "The data" (recorded in
 [`docs/results/README.md`](docs/results/README.md#real-data-session-6-2026-12-11)) and section 5's drift-check and 2025
-numbers (sources linked in section 5 and in the README's ["Watching for drift"](README.md#watching-for-drift)) and section 2's
+numbers (sources linked in section 5 and in ["Watching for drift"](docs/watching-for-drift.md)) and section 2's
 2025 test ([`docs/results/lec-s18n/`](docs/results/lec-s18n/README.md)). Rates come with 95% intervals,
 because a league plays a few hundred games a year and a few hundred games are noisy.
 
@@ -224,8 +224,8 @@ inflation in only 75.5% of 300-game batches, and on random 300-game batches of t
 held-out games it alerted 7% of the time. Post hoc: two overlapping pairs of windows had a
 calibration interval just excluding 0, 16.16 and August with blue winning 3.3 and 3.4 points
 more than predicted, 16.17 and September 3.5 and 3.6 points less; after looking at nine
-windows, that is a weak signal, and it is under the rule's 5-point line (the README's
-"Watching for drift" has the full table). On the 2025 season, under a v2 rule registered
+windows, that is a weak signal, and it is under the rule's 5-point line (["Watching for drift"](docs/watching-for-drift.md#measured-on-2026)
+has the full table). On the 2025 season, under a v2 rule registered
 first, it found the model not shown to break; post hoc, its negative excess log loss there is consistent with
 under-confidence (probabilities too close to 50%), which a follow-up registered first then
 measured: calibration slope 1.18 (1.12 to 1.23), and on rated games the gap to 2026 is not

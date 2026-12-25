@@ -149,7 +149,7 @@ from a logistic function of the gold lead, so the baseline is the true model's s
   before each test patch made the pooled log loss 0.0001 worse (gain −0.0001, −0.0004 to
   0.0001; a weak test, since the re-fit is mostly the same data;
   [`ANALYSIS.md`](ANALYSIS.md#5-can-a-model-call-the-game-at-15)). A new season may differ:
-  `rift-analytics drift` is the check to run on it (README, "Watching for drift"). On 2026 it
+  `rift-analytics drift` is the check to run on it (["Watching for drift"](docs/watching-for-drift.md)). On 2026 it
   raised no alert on any held-out patch or month of 100+ games, and on random 300-game
   batches of those games, from patches where re-training gained nothing, it alerted 7% of
   the time (pre-registered at most 5%: missed), and it caught a 1.5× gold inflation in 75.5%
